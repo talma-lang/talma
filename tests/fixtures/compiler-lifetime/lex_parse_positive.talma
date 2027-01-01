@@ -1,0 +1,23 @@
+; compiler-lifetime lexer/parser positive fixture
+; comment with ; and punctuation
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+
+(bytes msg "lex\nzero\0slash\\quote\"\n") ; string escapes
+(bytes bytelit [0x48 0x49 0x0A]) ; byte list with hex bytes
+
+; identifiers with dashes, tab and CR whitespace
+(defn add-dash ((x-y i64) (z-w i64)) i64
+	(iadd x-y z-w))
+
+(defn compute ((neg i64) (dec i64) (hexa i64) (hexb i64)) i64
+	(add-dash neg (iadd dec (iadd hexa hexb))))
+
+(defn main () i32
+	(let nested (isub (imul (iadd 2 3) (isub 10 4)) (iadd 1 1))
+		(let total (compute -42 42 0x2A 0X1F)
+			(if (iand (icmpEq total 73) (icmpEq nested 28))
+				(let _ (write 1 (addrOf msg) 22)
+					(let _ (write 1 (addrOf bytelit) 3)
+						(exit 0)))
+				(exit 3)))))

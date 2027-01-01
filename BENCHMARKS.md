@@ -9,23 +9,23 @@ runs replace their marked section here and preserve the other section.
 
 ## Summary
 
-Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores) with the compiler built from `current/frozen.clif` (2535248 bytes, sha256 `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1`) compiling `current/src/compiler.talma` with `-I current/lib` (source sha256 `bb42e728e2d70461798b93bf5d095dc1fdcdabc7e54f29615a6be0dc069d03eb`). Self-compile median wall time 0.289794 s (min 0.286548 s, max 0.291319 s, population variance 1.864e-06), peak RSS 206792 KiB, interposer malloc/free/live/requested bytes 4557978/48767/4509211/162858072. Scaling medians: single-file single M=250=0.004874 s, single M=500=0.008883 s, single M=1000=0.018374 s; modules modules K=10 per=25=0.004618 s, modules K=20 per=25=0.008550 s, modules K=40 per=25=0.017547 s. Self-compile CLIF equals the seed byte-for-byte and every fixture emits byte-identical CLIF across two compiles. These are single-host single-session measurements with one warm-up and N=9 timed trials; every timed measurement reports its trials, minimum, median, maximum, and population variance. When `--parent-seed` is supplied, the hard compiler gate is the deterministic Callgrind `Ir` allowance on the seven rows of `## Engine instruction counts`: controlled-input self-compile and the six fixed scaling fixtures compare parent and child guest `Ir` at one normalized compiler pathname and require `delta * 1000 <= parent` (+0.10% per-row allowance). Wall medians, own-source self-compile median wall time, compiler `.text` bytes, own-source compiler source bytes, own-source CLIF bytes, and peak RSS are recorded as cost with no absolute rejection for added compiler code; no normalized compile-rate gate is applied. Compiler `.text` is the compiler object `.text` section size from `size -A` and excludes data, loader, and runtime. Own-source compiler source bytes count the selected root source file plus all `.talma` files recursively under the selected include root. Workload immediate-parent ordering is unchanged. No timing threshold or CI timing assertion is added.
+Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores) with the compiler built from `current/frozen.clif` (2534444 bytes, sha256 `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e`) compiling `current/src/compiler.talma` with `-I current/lib` (source sha256 `bb42e728e2d70461798b93bf5d095dc1fdcdabc7e54f29615a6be0dc069d03eb`). Self-compile median wall time 0.264271 s (min 0.256463 s, max 0.273759 s, population variance 2.493e-05), peak RSS 142220 KiB, interposer malloc/free/live/requested bytes 3075259/48811/3026448/111304840. Scaling medians: single-file single M=250=0.004668 s, single M=500=0.008588 s, single M=1000=0.017357 s; modules modules K=10 per=25=0.004143 s, modules K=20 per=25=0.007671 s, modules K=40 per=25=0.016629 s. Self-compile CLIF equals the seed byte-for-byte and every fixture emits byte-identical CLIF across two compiles. These are single-host single-session measurements with one warm-up and N=9 timed trials; every timed measurement reports its trials, minimum, median, maximum, and population variance. When `--parent-seed` is supplied, the hard compiler gate is the deterministic Callgrind `Ir` allowance on the seven rows of `## Engine instruction counts`: controlled-input self-compile and the six fixed scaling fixtures compare parent and child guest `Ir` at one normalized compiler pathname and require `delta * 1000 <= parent` (+0.10% per-row allowance). Wall medians, own-source self-compile median wall time, compiler `.text` bytes, own-source compiler source bytes, own-source CLIF bytes, and peak RSS are recorded as cost with no absolute rejection for added compiler code; no normalized compile-rate gate is applied. Compiler `.text` is the compiler object `.text` section size from `size -A` and excludes data, loader, and runtime. Own-source compiler source bytes count the selected root source file plus all `.talma` files recursively under the selected include root. Workload immediate-parent ordering is unchanged. No timing threshold or CI timing assertion is added.
 
 | metric | value |
 |---|---|
-| self-compile median wall time (s) | 0.289794 |
-| self-compile peak RSS (KiB) | 206792 |
-| self-compile malloc count | 4557978 |
-| self-compile free count | 48767 |
-| self-compile live count | 4509211 |
-| self-compile requested bytes | 162858072 |
-| single M=250 median (s) | 0.004874 |
-| single M=500 median (s) | 0.008883 |
-| single M=1000 median (s) | 0.018374 |
-| modules K=10 per=25 median (s) | 0.004618 |
-| modules K=20 per=25 median (s) | 0.008550 |
-| modules K=40 per=25 median (s) | 0.017547 |
-| seed | `current/frozen.clif` (2535248 bytes, sha256 `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1`) |
+| self-compile median wall time (s) | 0.264271 |
+| self-compile peak RSS (KiB) | 142220 |
+| self-compile malloc count | 3075259 |
+| self-compile free count | 48811 |
+| self-compile live count | 3026448 |
+| self-compile requested bytes | 111304840 |
+| single M=250 median (s) | 0.004668 |
+| single M=500 median (s) | 0.008588 |
+| single M=1000 median (s) | 0.017357 |
+| modules K=10 per=25 median (s) | 0.004143 |
+| modules K=20 per=25 median (s) | 0.007671 |
+| modules K=40 per=25 median (s) | 0.016629 |
+| seed | `current/frozen.clif` (2534444 bytes, sha256 `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e`) |
 | source | `current/src/compiler.talma` (sha256 `bb42e728e2d70461798b93bf5d095dc1fdcdabc7e54f29615a6be0dc069d03eb`) |
 | record | `BENCHMARKS.md` |
 | performance claim | no performance claim beyond these measured conditions |
@@ -44,8 +44,8 @@ Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Cor
 | assembler | `assembler/target/release/talma_assembler` |
 | parent assembler | `assembler/target/release/talma_assembler` |
 | seed path | `current/frozen.clif` |
-| seed size | 2535248 bytes |
-| seed sha256 | `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1` |
+| seed size | 2534444 bytes |
+| seed sha256 | `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e` |
 | source path | `current/src/compiler.talma` |
 | source sha256 | `bb42e728e2d70461798b93bf5d095dc1fdcdabc7e54f29615a6be0dc069d03eb` |
 | lib path | `current/lib` |
@@ -54,30 +54,30 @@ Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Cor
 | warm-up | 1 |
 | timing instrument | `python3 time.perf_counter` around one process lifecycle with a blocking `Popen` wait and 60 s watchdog kill, no timeout polling |
 | quiet check | machine quiet at start (no process above 5% CPU) |
-| host loadavg | 0.78 0.65 0.73 1/2050 20535 |
-| cpu frequency | 5498.806 MHz |
-| empty-process floor | 0.000864 s (empty C process, best of 9) |
+| host loadavg | 2.07 2.51 1.60 4/2332 1551 |
+| cpu frequency | 624.194 MHz |
+| empty-process floor | 0.000622 s (empty C process, best of 9) |
 | peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |
 | allocation instrument | `LD_PRELOAD` malloc/free interposer recording malloc, free, live, and requested bytes |
-| parent seed | `/tmp/tbs-parent/current/frozen.clif` |
-| parent source | /tmp/tbs-parent/current/src/compiler.talma |
-| parent lib | /tmp/tbs-parent/current/lib |
+| parent seed | `/tmp/talma-cl-lifetime/parent/current/frozen.clif` |
+| parent source | /tmp/talma-cl-lifetime/parent/current/src/compiler.talma |
+| parent lib | /tmp/talma-cl-lifetime/parent/current/lib |
 | controlled input | compile `current/src/compiler.talma` with `-I current/lib` using both parent and child compilers; fixed scaling fixtures use the same fixture path and `-I current/lib` for both compilers |
 | compiler .text instrument | `size -A` on the compiler object `.text` section |
-| engine gate instrument | Callgrind guest Ir on one normalized compiler copy at `/tmp/talma-compiler-bench-7uw5zp8l/engine/compiler`; parent and child copied one at a time to the same pathname with identical source, include-root, and fixture path strings; `valgrind --tool=callgrind --callgrind-out-file=<path> --quiet <compiler>` with RLIMIT_AS=32000000000 and a 120 s wall cap, no CPU cap; total from `callgrind_annotate --threshold=100` PROGRAM TOTALS; Callgrind stdout compared byte-for-byte with native output |
+| engine gate instrument | Callgrind guest Ir on one normalized compiler copy at `/tmp/talma-compiler-bench-1hsm6bz0/engine/compiler`; parent and child copied one at a time to the same pathname with identical source, include-root, and fixture path strings; `valgrind --tool=callgrind --callgrind-out-file=<path> --quiet <compiler>` with RLIMIT_AS=32000000000 and a 120 s wall cap, no CPU cap; total from `callgrind_annotate --threshold=100` PROGRAM TOTALS; Callgrind stdout compared byte-for-byte with native output |
 | engine allowance (percent) | 0.10 |
 
 ## Engine instruction counts
 
 | measurement | parent total Ir | child total Ir | delta Ir | relative | parent output sha256 | child output sha256 |
 |---|---:|---:|---:|---:|---|---|
-| controlled-input self-compile | 4540946030 | 4540946030 | 0 | +0.0000% | `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1` | `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1` |
-| single M=250 | 69137268 | 69137268 | 0 | +0.0000% | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` |
-| single M=500 | 142952944 | 142952944 | 0 | +0.0000% | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` |
-| single M=1000 | 303712145 | 303712145 | 0 | +0.0000% | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` |
-| modules K=10 per=25 | 62024674 | 62024674 | 0 | +0.0000% | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` |
-| modules K=20 per=25 | 130930325 | 130930325 | 0 | +0.0000% | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` |
-| modules K=40 per=25 | 278955078 | 278955078 | 0 | +0.0000% | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` |
+| controlled-input self-compile | 4541778472 | 4098493563 | -443284909 | -9.7602% | `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e` | `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e` |
+| single M=250 | 69137268 | 63262120 | -5875148 | -8.4978% | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` |
+| single M=500 | 142952944 | 131663919 | -11289025 | -7.8970% | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` |
+| single M=1000 | 303712145 | 281612133 | -22100012 | -7.2766% | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` |
+| modules K=10 per=25 | 62024674 | 55690627 | -6334047 | -10.2121% | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` |
+| modules K=20 per=25 | 130930325 | 118624495 | -12305830 | -9.3988% | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` |
+| modules K=40 per=25 | 278955078 | 254718532 | -24236546 | -8.6883% | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` |
 
 ## Self-compile
 
@@ -85,19 +85,19 @@ Command: `<compiler> -I current/lib current/src/compiler.talma`; output captured
 
 | workload | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | seed equality |
 |---|---:|---:|---:|---:|---:|---|---|
-| self-compile | 0.286548 | 0.289794 | 0.291319 | 1.864e-06 | 2535248 | `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1` | equal (`cmp` exit 0) |
+| self-compile | 0.256463 | 0.264271 | 0.273759 | 2.493e-05 | 2534444 | `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e` | equal (`cmp` exit 0) |
 
-Peak RSS pass (`os.fork`/`os.wait4`, `ru_maxrss`): 206792 KiB for `self-compile`.
+Peak RSS pass (`os.fork`/`os.wait4`, `ru_maxrss`): 142220 KiB for `self-compile`.
 
-Allocation counts (`LD_PRELOAD` malloc/free interposer, one pass): `malloc=4557978 free=48767 live=4509211 requested_bytes=162858072`.
+Allocation counts (`LD_PRELOAD` malloc/free interposer, one pass): `malloc=3075259 free=48811 live=3026448 requested_bytes=111304840`.
 
 | metric | value |
 |---|---:|
-| peak RSS (KiB) | 206792 |
-| malloc count | 4557978 |
-| free count | 48767 |
-| live count | 4509211 |
-| requested bytes | 162858072 |
+| peak RSS (KiB) | 142220 |
+| malloc count | 3075259 |
+| free count | 48811 |
+| live count | 3026448 |
+| requested bytes | 111304840 |
 
 ## Scaling: single-file
 
@@ -105,11 +105,11 @@ Fixture shape: 250, 500, and 1000 chained definitions in one root file; each fix
 
 | fixture | total definitions | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | step median ratio |
 |---|---:|---:|---:|---:|---:|---:|---|---:|
-| single M=250 | 250 | 0.004601 | 0.004874 | 0.005116 | 3.208e-08 | 55319 | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | base |
-| single M=500 | 500 | 0.008527 | 0.008883 | 0.009318 | 5.157e-08 | 106569 | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | 1.82x |
-| single M=1000 | 1000 | 0.017335 | 0.018374 | 0.018827 | 2.336e-07 | 211069 | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | 2.07x |
+| single M=250 | 250 | 0.004615 | 0.004668 | 0.005028 | 1.665e-08 | 55319 | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | base |
+| single M=500 | 500 | 0.008250 | 0.008588 | 0.009098 | 7.733e-08 | 106569 | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | 1.84x |
+| single M=1000 | 1000 | 0.017027 | 0.017357 | 0.019040 | 4.583e-07 | 211069 | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | 2.02x |
 
-Step median ratios: single M=250->single M=500: 1.82x; single M=500->single M=1000: 2.07x.
+Step median ratios: single M=250->single M=500: 1.84x; single M=500->single M=1000: 2.02x.
 
 ## Scaling: modules
 
@@ -117,16 +117,16 @@ Fixture shape: K=10, 20, and 40 modules of per=25 definitions each (total 250, 5
 
 | fixture | modules | per module | total definitions | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | step median ratio |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
-| modules K=10 per=25 | 10 | 25 | 250 | 0.004415 | 0.004618 | 0.004887 | 2.151e-08 | 51892 | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | base |
-| modules K=20 per=25 | 20 | 25 | 500 | 0.008230 | 0.008550 | 0.009162 | 6.136e-08 | 100612 | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | 1.85x |
-| modules K=40 per=25 | 40 | 25 | 1000 | 0.017375 | 0.017547 | 0.018029 | 4.831e-08 | 198105 | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | 2.05x |
+| modules K=10 per=25 | 10 | 25 | 250 | 0.003968 | 0.004143 | 0.004413 | 1.782e-08 | 51892 | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | base |
+| modules K=20 per=25 | 20 | 25 | 500 | 0.007484 | 0.007671 | 0.008252 | 9.377e-08 | 100612 | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | 1.85x |
+| modules K=40 per=25 | 40 | 25 | 1000 | 0.015959 | 0.016629 | 0.017472 | 2.109e-07 | 198105 | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | 2.17x |
 
-Step median ratios: modules K=10 per=25->modules K=20 per=25: 1.85x; modules K=20 per=25->modules K=40 per=25: 2.05x.
+Step median ratios: modules K=10 per=25->modules K=20 per=25: 1.85x; modules K=20 per=25->modules K=40 per=25: 2.17x.
 
 ## Output equality
 
-Self-compile: emitted CLIF from the compiler built from `current/frozen.clif` equals `current/frozen.clif` byte-for-byte (`cmp` exit 0; 2535248 bytes, sha256 `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1`).
-Controlled-input self-compile: parent compiler built from `/tmp/tbs-parent/current/frozen.clif` compiling `current/src/compiler.talma` with `-I current/lib` also emits CLIF equal to `current/frozen.clif` byte-for-byte (`cmp` exit 0).
+Self-compile: emitted CLIF from the compiler built from `current/frozen.clif` equals `current/frozen.clif` byte-for-byte (`cmp` exit 0; 2534444 bytes, sha256 `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e`).
+Controlled-input self-compile: parent compiler built from `/tmp/talma-cl-lifetime/parent/current/frozen.clif` compiling `current/src/compiler.talma` with `-I current/lib` also emits CLIF equal to `current/frozen.clif` byte-for-byte (`cmp` exit 0).
 Scaling: each of the six generated fixtures was compiled twice by each compiler before timing and the two CLIF outputs are byte-identical per compiler (`cmp` exit 0).
 The equality checks verify determinism and self-reproduction only; they do not verify runtime correctness of emitted code.
 
@@ -136,46 +136,46 @@ Each row lists the 9 timed process-lifecycle trials after one warm-up, followed 
 
 | measurement | side | trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |
 |---|---|---|---:|---:|---:|---:|
-| empty-process floor | control | 0.000911, 0.000894, 0.000923, 0.000913, 0.000879, 0.000864, 0.000869, 0.000892, 0.000929 | 0.000864 | 0.000894 | 0.000929 | 4.870e-10 |
-| self-compile | child | 0.288288, 0.290072, 0.286548, 0.290528, 0.288375, 0.291319, 0.289794, 0.290291, 0.289340 | 0.286548 | 0.289794 | 0.291319 | 1.864e-06 |
-| self-compile | parent | 0.285404, 0.285173, 0.290678, 0.286701, 0.286348, 0.288548, 0.289442, 0.287503, 0.287500 | 0.285173 | 0.287500 | 0.290678 | 2.971e-06 |
-| controlled-input self-compile | child | 0.288288, 0.290072, 0.286548, 0.290528, 0.288375, 0.291319, 0.289794, 0.290291, 0.289340 | 0.286548 | 0.289794 | 0.291319 | 1.864e-06 |
-| controlled-input self-compile | parent | 0.306287, 0.301300, 0.297371, 0.297608, 0.304690, 0.299377, 0.296110, 0.297928, 0.304113 | 0.296110 | 0.299377 | 0.306287 | 1.223e-05 |
-| single M=250 | child | 0.004780, 0.004601, 0.004944, 0.004942, 0.005114, 0.004611, 0.004874, 0.004764, 0.005116 | 0.004601 | 0.004874 | 0.005116 | 3.208e-08 |
-| single M=250 | parent | 0.004547, 0.004584, 0.004698, 0.004743, 0.005052, 0.005209, 0.005131, 0.004869, 0.005117 | 0.004547 | 0.004869 | 0.005209 | 5.638e-08 |
-| single M=500 | child | 0.008959, 0.009082, 0.008883, 0.008759, 0.008986, 0.008527, 0.008690, 0.008683, 0.009318 | 0.008527 | 0.008883 | 0.009318 | 5.157e-08 |
-| single M=500 | parent | 0.008950, 0.008509, 0.008884, 0.009264, 0.008478, 0.008654, 0.008933, 0.009444, 0.008835 | 0.008478 | 0.008884 | 0.009444 | 9.172e-08 |
-| single M=1000 | child | 0.018778, 0.018374, 0.017581, 0.017335, 0.018827, 0.018120, 0.018441, 0.018533, 0.017996 | 0.017335 | 0.018374 | 0.018827 | 2.336e-07 |
-| single M=1000 | parent | 0.017574, 0.017294, 0.017336, 0.017307, 0.017275, 0.017673, 0.018259, 0.018307, 0.017891 | 0.017275 | 0.017574 | 0.018307 | 1.500e-07 |
-| modules K=10 per=25 | child | 0.004559, 0.004438, 0.004685, 0.004460, 0.004887, 0.004730, 0.004618, 0.004674, 0.004415 | 0.004415 | 0.004618 | 0.004887 | 2.151e-08 |
-| modules K=10 per=25 | parent | 0.004359, 0.004409, 0.004538, 0.004731, 0.004404, 0.004432, 0.004381, 0.004332, 0.004770 | 0.004332 | 0.004409 | 0.004770 | 2.331e-08 |
-| modules K=20 per=25 | child | 0.008405, 0.008765, 0.008582, 0.009162, 0.008454, 0.008550, 0.008230, 0.008483, 0.008576 | 0.008230 | 0.008550 | 0.009162 | 6.136e-08 |
-| modules K=20 per=25 | parent | 0.008333, 0.008409, 0.008790, 0.008944, 0.008477, 0.008497, 0.008222, 0.008490, 0.008611 | 0.008222 | 0.008490 | 0.008944 | 4.437e-08 |
-| modules K=40 per=25 | child | 0.017975, 0.017542, 0.017855, 0.017375, 0.017635, 0.018029, 0.017512, 0.017484, 0.017547 | 0.017375 | 0.017547 | 0.018029 | 4.831e-08 |
-| modules K=40 per=25 | parent | 0.017891, 0.017167, 0.017008, 0.017012, 0.017596, 0.018374, 0.017812, 0.017523, 0.017436 | 0.017008 | 0.017523 | 0.018374 | 1.786e-07 |
+| empty-process floor | control | 0.000778, 0.000622, 0.001111, 0.001021, 0.000963, 0.000941, 0.000936, 0.000933, 0.001099 | 0.000622 | 0.000941 | 0.001111 | 2.097e-08 |
+| self-compile | child | 0.271302, 0.273759, 0.256463, 0.265007, 0.262304, 0.261680, 0.261302, 0.264271, 0.266746 | 0.256463 | 0.264271 | 0.273759 | 2.493e-05 |
+| self-compile | parent | 0.306189, 0.304988, 0.305625, 0.304536, 0.305679, 0.311321, 0.306616, 0.304486, 0.309728 | 0.304486 | 0.305679 | 0.311321 | 5.040e-06 |
+| controlled-input self-compile | child | 0.271302, 0.273759, 0.256463, 0.265007, 0.262304, 0.261680, 0.261302, 0.264271, 0.266746 | 0.256463 | 0.264271 | 0.273759 | 2.493e-05 |
+| controlled-input self-compile | parent | 0.305367, 0.305647, 0.306846, 0.306995, 0.307453, 0.304891, 0.310418, 0.308641, 0.306078 | 0.304891 | 0.306846 | 0.310418 | 2.706e-06 |
+| single M=250 | child | 0.005028, 0.004825, 0.004632, 0.004636, 0.004775, 0.004806, 0.004615, 0.004635, 0.004668 | 0.004615 | 0.004668 | 0.005028 | 1.665e-08 |
+| single M=250 | parent | 0.004807, 0.004842, 0.004741, 0.004790, 0.005000, 0.004877, 0.005003, 0.004994, 0.004682 | 0.004682 | 0.004842 | 0.005003 | 1.246e-08 |
+| single M=500 | child | 0.008438, 0.008396, 0.008250, 0.008265, 0.008736, 0.008925, 0.009098, 0.008588, 0.008746 | 0.008250 | 0.008588 | 0.009098 | 7.733e-08 |
+| single M=500 | parent | 0.009108, 0.009601, 0.009856, 0.009649, 0.010308, 0.009801, 0.009342, 0.009077, 0.009414 | 0.009077 | 0.009601 | 0.010308 | 1.355e-07 |
+| single M=1000 | child | 0.017357, 0.017027, 0.017062, 0.017899, 0.018329, 0.017053, 0.017037, 0.019040, 0.017994 | 0.017027 | 0.017357 | 0.019040 | 4.583e-07 |
+| single M=1000 | parent | 0.018420, 0.019734, 0.018182, 0.019651, 0.018975, 0.018952, 0.019791, 0.019195, 0.018901 | 0.018182 | 0.018975 | 0.019791 | 2.859e-07 |
+| modules K=10 per=25 | child | 0.004413, 0.004318, 0.004213, 0.003968, 0.004092, 0.004143, 0.004003, 0.004124, 0.004191 | 0.003968 | 0.004143 | 0.004413 | 1.782e-08 |
+| modules K=10 per=25 | parent | 0.004826, 0.004890, 0.004541, 0.004727, 0.004883, 0.004472, 0.004687, 0.004665, 0.004850 | 0.004472 | 0.004727 | 0.004890 | 2.010e-08 |
+| modules K=20 per=25 | child | 0.007505, 0.007836, 0.007671, 0.008247, 0.008192, 0.007620, 0.007484, 0.008252, 0.007571 | 0.007484 | 0.007671 | 0.008252 | 9.377e-08 |
+| modules K=20 per=25 | parent | 0.008720, 0.009190, 0.009095, 0.008672, 0.008859, 0.009103, 0.009647, 0.008888, 0.008467 | 0.008467 | 0.008888 | 0.009647 | 1.069e-07 |
+| modules K=40 per=25 | child | 0.016554, 0.017117, 0.015992, 0.016629, 0.015959, 0.016845, 0.016857, 0.017472, 0.016574 | 0.015959 | 0.016629 | 0.017472 | 2.109e-07 |
+| modules K=40 per=25 | parent | 0.017340, 0.018542, 0.018078, 0.019318, 0.019094, 0.017895, 0.018474, 0.018758, 0.019482 | 0.017340 | 0.018542 | 0.019482 | 4.355e-07 |
 
 ## Parent-versus-child delta
 
-Parent seed `/tmp/tbs-parent/current/frozen.clif` (2483027 bytes, sha256 `fd4d86c95bfd6221aa3c65a0b878776610c716bf973774edfd59c348a5ba3358`), parent source `/tmp/tbs-parent/current/src/compiler.talma`, parent lib `/tmp/tbs-parent/current/lib`, and parent assembler `assembler/target/release/talma_assembler` were used for the parent compiler; child source `current/src/compiler.talma`, child lib `current/lib`, and child assembler `assembler/target/release/talma_assembler` were used for the child. Both were measured on the same host and session with one warm-up and N=9. Delta is child minus parent; relative is delta divided by parent times 100%. The hard gate is the deterministic Callgrind `Ir` allowance on the seven rows of `## Engine instruction counts`: controlled-input self-compile and the six fixed scaling fixtures record parent total `Ir`, child total `Ir`, absolute delta, and relative percent using one normalized compiler pathname and identical input path strings, with a +0.10% per-row allowance (`delta * 1000 <= parent`). Wall medians, own-source self-compile median wall time, compiler `.text` bytes, own-source compiler source bytes, own-source CLIF bytes, and peak RSS are recorded as cost; no absolute rejection is applied for added compiler code and no normalized compile-rate gate is applied. Workload immediate-parent ordering is unchanged. No timing threshold or CI timing assertion is added. Compiler `.text` is the object `.text` section size from `size -A` and excludes data, loader, and runtime. Own-source compiler source bytes count the selected root source file plus all `.talma` files recursively under the selected include root.
+Parent seed `/tmp/talma-cl-lifetime/parent/current/frozen.clif` (2535248 bytes, sha256 `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1`), parent source `/tmp/talma-cl-lifetime/parent/current/src/compiler.talma`, parent lib `/tmp/talma-cl-lifetime/parent/current/lib`, and parent assembler `assembler/target/release/talma_assembler` were used for the parent compiler; child source `current/src/compiler.talma`, child lib `current/lib`, and child assembler `assembler/target/release/talma_assembler` were used for the child. Both were measured on the same host and session with one warm-up and N=9. Delta is child minus parent; relative is delta divided by parent times 100%. The hard gate is the deterministic Callgrind `Ir` allowance on the seven rows of `## Engine instruction counts`: controlled-input self-compile and the six fixed scaling fixtures record parent total `Ir`, child total `Ir`, absolute delta, and relative percent using one normalized compiler pathname and identical input path strings, with a +0.10% per-row allowance (`delta * 1000 <= parent`). Wall medians, own-source self-compile median wall time, compiler `.text` bytes, own-source compiler source bytes, own-source CLIF bytes, and peak RSS are recorded as cost; no absolute rejection is applied for added compiler code and no normalized compile-rate gate is applied. Workload immediate-parent ordering is unchanged. No timing threshold or CI timing assertion is added. Compiler `.text` is the object `.text` section size from `size -A` and excludes data, loader, and runtime. Own-source compiler source bytes count the selected root source file plus all `.talma` files recursively under the selected include root.
 
 | metric | parent | child | delta (child-parent) | relative |
 |---|---:|---:|---:|---:|
-| self-compile median wall time (s) | 0.287500 | 0.289794 | 0.002294 | +0.80% |
-| controlled-input self-compile median wall time (s) | 0.299377 | 0.289794 | -0.009583 | -3.20% |
-| self-compile peak RSS (KiB) | 203604 | 206792 | 3188 | +1.57% |
-| own-source compiler source bytes | 1142759 | 1160006 | 17247 | +1.51% |
-| own-source CLIF bytes | 2483027 | 2535248 | 52221 | +2.10% |
-| compiler .text bytes | 539111 | 552399 | 13288 | +2.46% |
-| self-compile malloc | 4474737 | 4557978 | 83241 | +1.86% |
-| self-compile free | 48355 | 48767 | 412 | +0.85% |
-| self-compile live | 4426382 | 4509211 | 82829 | +1.87% |
-| self-compile requested_bytes | 160250288 | 162858072 | 2607784 | +1.63% |
-| single M=250 median (s) | 0.004869 | 0.004874 | 0.000005 | +0.10% |
-| single M=500 median (s) | 0.008884 | 0.008883 | -0.000001 | -0.01% |
-| single M=1000 median (s) | 0.017574 | 0.018374 | 0.000800 | +4.55% |
-| modules K=10 per=25 median (s) | 0.004409 | 0.004618 | 0.000209 | +4.74% |
-| modules K=20 per=25 median (s) | 0.008490 | 0.008550 | 0.000060 | +0.71% |
-| modules K=40 per=25 median (s) | 0.017523 | 0.017547 | 0.000024 | +0.14% |
+| self-compile median wall time (s) | 0.305679 | 0.264271 | -0.041408 | -13.55% |
+| controlled-input self-compile median wall time (s) | 0.306846 | 0.264271 | -0.042575 | -13.88% |
+| self-compile peak RSS (KiB) | 205620 | 142220 | -63400 | -30.83% |
+| own-source compiler source bytes | 1160006 | 1161783 | 1777 | +0.15% |
+| own-source CLIF bytes | 2535248 | 2534444 | -804 | -0.03% |
+| compiler .text bytes | 552399 | 551583 | -816 | -0.15% |
+| self-compile malloc | 4557976 | 3075259 | -1482717 | -32.53% |
+| self-compile free | 48765 | 48811 | 46 | +0.09% |
+| self-compile live | 4509211 | 3026448 | -1482763 | -32.88% |
+| self-compile requested_bytes | 162857816 | 111304840 | -51552976 | -31.66% |
+| single M=250 median (s) | 0.004842 | 0.004668 | -0.000174 | -3.59% |
+| single M=500 median (s) | 0.009601 | 0.008588 | -0.001013 | -10.55% |
+| single M=1000 median (s) | 0.018975 | 0.017357 | -0.001618 | -8.53% |
+| modules K=10 per=25 median (s) | 0.004727 | 0.004143 | -0.000584 | -12.35% |
+| modules K=20 per=25 median (s) | 0.008888 | 0.007671 | -0.001217 | -13.69% |
+| modules K=40 per=25 median (s) | 0.018542 | 0.016629 | -0.001913 | -10.32% |
 
 ## Instrument limits
 
@@ -701,6 +701,28 @@ The corpus, protocol, runner, and five workload source directories are the curre
 - No finding closure is claimed by the workload benchmark.
 - This is a pre-tool candidate corpus under the named-tool-need rule, not a phase-2 tool comparison result.
 <!-- endbenchmark-section:workloads -->
+
+## compiler-lifetime tier record
+
+Tier `compiler-lifetime` is a compiler/source tier on parent `tier/waist-bulk-specialize` at commit `e51451dbe0493575f5468f22ed8ca21fa08426b5`. It changes `current/lib/cmp/lexer.talma`, `current/lib/cmp/parser.talma`, and `current/frozen.clif`; `current/src/compiler.talma`, `cmp/bounds.talma`, `cmp/rc.talma`, `cmp/emit.talma`, `cmp/base.talma`, `assembler/**`, `stdlib/**`, `collections/**`, and `benchmarks/workloads/**` are unchanged. The lexer replaces its transient immutable state tuple and returned `(state, token)` pairs with one single-owner mutable 40-byte state cell per `tokenize`: `lsMake` allocates with `malloc 40` and stores `(src, len, 0, 1, 1)` at byte offsets 0, 8, 16, 24, 32; `lsAdvance` updates the same cell in place; `lsSkipTrivia`, `lsSkipLineComment`, and every token-producing function mutate that cell and return only the Token handle; `tokenize` frees the cell once after `tokenizeGo` returns on the normal path. The parser replaces `pp`/`ppNext`/`ppNode` and `(next, node)` pairs with one single-owner mutable 8-byte cursor cell per `parseUnit`: `parseUnit` allocates `malloc 8`, initializes index 0, and frees once after `parseUnitGo`; `parseExpr`, `parseList`, `parseByteList`, and their Go loops read and advance the cursor cell and return Surface nodes only. Public `tokenize` and `parseUnit` signatures are unchanged. Trap arms call `lexDie` (noreturn) and require no phase-cell drop per the trap-path ownership policy; `lsAdvanceNoop` is removed. Token cells owned by the token list, Surface nodes owned by the parse result, TString buffer state/backing, source buffers, and the `tokAt` borrow/inc contract are unchanged. The tier adds no primitive, intrinsic, tag, type, compiler pass, or per-call-site special case. Destination is source in `cmp/lexer` and `cmp/parser`; the general destination for a compiler-owned form remains the typed core-IR ownership/borrow analysis pass between elaboration and RC/drop insertion consumed before `cmp/emit`, which this tier does not touch. Boundary covers single-owner threaded state/cursor tuples and `(state-or-cursor, result)` pairs that are not stored in a Token, Surface, Term, Type, list, buffer, or other retained structure; candidates 2 through 7 remain recorded follow-up with owner `next compiler lifetime release tier` and trigger `next architect dispatch based on the refreshed profile`.
+
+Fixed point: `clif_A == clif_B == clif_C == current/frozen.clif` (2,534,444 bytes, sha256 `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e`). Parent compiler built from parent seed 2,535,248 bytes sha256 `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1` emits `current/frozen.clif`; child compiler built from the new seed emits the same seed in two runs (clif_B and clif_C). Seven engine rows pass `delta * 1000 <= parent` (+0.10%) with negative deltas and equal parent/child output hashes: controlled-input self-compile 4,541,778,472 to 4,098,493,563 (-443,284,909, -9.7602%), single M=250 69,137,268 to 63,262,120 (-5,875,148, -8.4978%), M=500 142,952,944 to 131,663,919 (-11,289,025, -7.8970%), M=1000 303,712,145 to 281,612,133 (-22,100,012, -7.2766%), modules K=10 62,024,674 to 55,690,627 (-6,334,047, -10.2121%), K=20 130,930,325 to 118,624,495 (-12,305,830, -9.3988%), K=40 278,955,078 to 254,718,532 (-24,236,546, -8.6883%); controlled-input output equals the child seed. The recorded compiler section above was regenerated on a quiet host with `bash benchmarks/compiler/run.sh --seed current/frozen.clif --src current/src/compiler.talma --lib current/lib --parent-seed /tmp/talma-cl-lifetime/parent/current/frozen.clif --parent-src /tmp/talma-cl-lifetime/parent/current/src/compiler.talma --parent-lib /tmp/talma-cl-lifetime/parent/current/lib --out BENCHMARKS.md`; `--check` passed with and without the parent inputs.
+
+The regenerated compiler section records the cost table below. Per-tier growth is +0.15% source and -0.03% CLIF over parent, inside the 10% per-tier review trigger, and cumulative growth over baseline `e51451d` is +0.15% source and -0.03% CLIF, inside the 20% cumulative review trigger, so no approval decision under `/home/hakim/Projects/talma-compiler-cost-review-2027-01-01.md` is triggered. Compile rate child is 4.3962 MB/s source (1,161,783 bytes / 0.264271 s) and 9.5903 MB/s CLIF (2,534,444 bytes / 0.264271 s); parent is 3.7949 MB/s source and 8.2938 MB/s CLIF (1,160,006 and 2,535,248 bytes / 0.305679 s). Cumulative deltas against #114 (`946,927` source, `1,951,735` CLIF, `414,631` `.text`, `0.219891` s wall, `161,332` KiB RSS; `/home/hakim/Projects/talma-compiler-cost-review-2027-01-01.md`) are +214,856 source (+22.69%), +582,709 CLIF (+29.86%), +136,952 `.text` (+33.03%), +0.044380 s wall (+20.18%), -19,112 KiB RSS (-11.85%); against #110 (`879,850`, `1,759,195`, `369,111`, `0.197644`, `147,060`) are +281,933 source (+32.04%), +775,249 CLIF (+44.07%), +182,472 `.text` (+49.44%), +0.066627 s wall (+33.71%), -4,840 KiB RSS (-3.29%).
+
+| metric | parent | child | delta | relative |
+|---|---:|---:|---:|---:|
+| compiler `.text` bytes | 552,399 | 551,583 | -816 | -0.15% |
+| own-source compiler source bytes | 1,160,006 | 1,161,783 | +1,777 | +0.15% |
+| own-source CLIF bytes | 2,535,248 | 2,534,444 | -804 | -0.03% |
+| self-compile median wall time (s) | 0.305679 | 0.264271 | -0.041408 | -13.55% |
+| self-compile peak RSS (KiB) | 205,620 | 142,220 | -63,400 | -30.83% |
+| self-compile malloc | 4,557,976 | 3,075,259 | -1,482,717 | -32.53% |
+| self-compile free | 48,765 | 48,811 | +46 | +0.09% |
+| self-compile live | 4,509,211 | 3,026,448 | -1,482,763 | -32.88% |
+| self-compile requested bytes | 162,857,816 | 111,304,840 | -51,552,976 | -31.66% |
+
+Parent/child lifetime evidence under the recorded scratch interposer (parent and child compilers on the same child source `current/src/compiler.talma` with `-I current/lib`; fixed probe `k14_select_probe.talma`; caps recorded in `docs/PROFILE_COMPILER_LIFETIME.md`): self-compile live blocks 4,513,960 and live requested bytes 146,495,048 for parent versus 3,026,448 blocks and 94,785,880 bytes for child, with parent candidate-1 attribution bucket 1,487,512 blocks / 51,709,168 bytes and child 0; fixed probe live blocks 26,888 and live requested bytes 838,864 for parent versus 19,440 blocks and 598,616 bytes for child (reduction 7,448 blocks / 240,248 bytes, exactly the candidate-1 bucket; both outputs 16,491 bytes sha256 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`). Multi-compile N=6 with the updated driver (sha256 `187a1698f1c5a6dbafbba40a808dcd573f9be4e4d3f97f1d4b097b3f8fe7862d`) at the fixed 33-character root records positive per-cycle growth 26,887 blocks / 838,832 bytes for parent versus 19,439 blocks / 598,584 bytes for child, a reduction of 7,448 blocks / 240,248 bytes; every cycle output equals direct compile, cycle 6 live is 136,078 blocks / 4,288,504 bytes child versus 188,214 / 5,970,240 parent, run-to-run stable fields are identical, and child live blocks/bytes and peaks still rise every cycle, so T-C3 remains `not met`. Valgrind `--leak-check=no --error-exitcode=99` reports exit 0 and `ERROR SUMMARY: 0 errors from 0 contexts` for child fixed-probe compile and child driver two cycles. Valgrind `--leak-check=full --show-leak-kinds=all` summaries report parent fixed probe in use at exit 838,864 bytes / 26,888 blocks, definitely lost 488,200 bytes / 18,015 blocks, indirectly lost 350,664 bytes / 8,873 blocks; child fixed probe in use at exit 598,616 bytes / 19,440 blocks, definitely lost 302,712 bytes / 11,936 blocks, indirectly lost 295,904 bytes / 7,504 blocks; child driver two cycles in use at exit 1,795,752 bytes / 58,317 blocks, definitely lost 908,040 bytes / 35,805 blocks, indirectly lost 887,712 bytes / 22,512 blocks. Valgrind changes execution and timing; candidates 2 through 7 remain retained, trap paths are outside leak closure, and no whole-compiler leak-cleanliness claim is made. No source or seed for candidates 2 through 7 changed. `benchmarks/workloads/run.sh --check` passed with five-workload raw/safe outputs byte-equal at all three sizes; runtime sources and workload CLIF are unchanged, so the `## Workloads` section remains the last measured parent-tier workload record and no workload timing rows were regenerated. The `compiler-lifetime` suite adds 6 positive and 6 fire-on-fault arms in `tests/fixtures/compiler-lifetime/` covering lexical/parser positive output and parent/child CLIF equality, parent/child error diagnostic position parity, fixed-probe parent/child interposer counts and output equality, one-versus-two-cycle multi-compile growth and direct-compile output equality, Valgrind invalid-access probe and driver arms, removed lexer state free, removed parser cursor free, `lsAdvance` reallocation regression, double free, stale reference after free, and wrong decimal lexer value; every behavioral mutant compiles, assembles, links, runs where runtime is expected, and fails its observed expectation. Full local gate counts are 913 positive / 592 fault arms (structural 21/101, parent 83/140, legacy 28/31, behavior 52/112, restored 723/205, strings-model 6/3). F049 and F070 remain `carried`; T-C3 remains `not met`; no target is marked `met`. Falsifier: a repeat at the recorded conditions showing fixed-point divergence, parent/child output or CLIF inequality, an engine row over `delta * 1000 <= parent`, a fixed-probe or per-cycle live reduction differing from the candidate-1 bucket, a leak or semantic fire-on-fault mutant accepted, or Valgrind invalid access in the child.
 
 ## waist-bulk-specialize tier record
 
