@@ -52,18 +52,18 @@
             cw))))))
 
 
-; Allocate a fresh value-id; returns (cw, n).
+; Allocate a fresh value-id; returns n. The cw cell is mutated in place.
 (defn cwFreshV ((cw i64)) i64
   (let n (cwNv cw)
     (let _ (storeI64 (iadd n 1) cw)
-      (tuple cw n))))
+      n)))
 
 
-; Allocate a fresh block-id; returns (cw, n).
+; Allocate a fresh block-id; returns n. The cw cell is mutated in place.
 (defn cwFreshB ((cw i64)) i64
   (let n (cwNb cw)
     (let _ (storeI64 (iadd n 1) (iadd cw 8))
-      (tuple cw n))))
+      n)))
 
 
 ; Release the code-writer state cell on the normal root completion path.
@@ -221,49 +221,48 @@
 ; cstrs that precede an operand carry their trailing space (e.g.
 ; "iadd ", "load.i64 ").
 
-; "    vR = iconst.i64 N\n" -> (cw, R). T3 dogfoods destructuring let
-; here as the existence proof for the new surface form.
+; "    vR = iconst.i64 N\n" -> R. The cw cell is mutated in place.
 (defn cwiIconst ((cw i64) (n i64)) i64
-  (let (cw0 r) (cwFreshV cw)
-    (let cw1 (cwInd cw0)
+  (let r (cwFreshV cw)
+    (let cw1 (cwInd cw)
     (let cw2 (cwVid cw1 r)
     (let cw3 (cwCstr cw2 (addrOf clEqSp))
     (let cw4 (cwCstr cw3 (addrOf clIconstSp))
     (let cw5 (cwDec cw4 n)
-    (let cw6 (cwByte cw5 10)
-      (tuple cw6 r)))))))))
+    (let _ (cwByte cw5 10)
+      r))))))))
 
 
-; "    vR = <op>vA, vB\n" -> (cw, R); op-cstr ends with a space.
+; "    vR = <op>vA, vB\n" -> R; op-cstr ends with a space.
 (defn cwiBinop ((cw i64) (opCstr i64) (a i64) (b i64)) i64
-  (let (cw0 r) (cwFreshV cw)
-    (let cw1 (cwInd cw0)
+  (let r (cwFreshV cw)
+    (let cw1 (cwInd cw)
     (let cw2 (cwVid cw1 r)
     (let cw3 (cwCstr cw2 (addrOf clEqSp))
     (let cw4 (cwCstr cw3 opCstr)
     (let cw5 (cwVid cw4 a)
     (let cw6 (cwCstr cw5 (addrOf clCommaSp))
     (let cw7 (cwVid cw6 b)
-    (let cw8 (cwByte cw7 10)
-      (tuple cw8 r)))))))))))
+    (let _ (cwByte cw7 10)
+      r))))))))))
 
 
-; "    vR = <op>vA\n" -> (cw, R); op-cstr ends with a space.
+; "    vR = <op>vA\n" -> R; op-cstr ends with a space.
 (defn cwiUnop ((cw i64) (opCstr i64) (a i64)) i64
-  (let (cw0 r) (cwFreshV cw)
-    (let cw1 (cwInd cw0)
+  (let r (cwFreshV cw)
+    (let cw1 (cwInd cw)
     (let cw2 (cwVid cw1 r)
     (let cw3 (cwCstr cw2 (addrOf clEqSp))
     (let cw4 (cwCstr cw3 opCstr)
     (let cw5 (cwVid cw4 a)
-    (let cw6 (cwByte cw5 10)
-      (tuple cw6 r)))))))))
+    (let _ (cwByte cw5 10)
+      r))))))))
 
 
-; "    vR = icmp <pred> vA, vB\n" -> (cw, R); pred-cstr is e.g. "eq\0".
+; "    vR = icmp <pred> vA, vB\n" -> R; pred-cstr is e.g. "eq\0".
 (defn cwiIcmp ((cw i64) (predCstr i64) (a i64) (b i64)) i64
-  (let (cw0 r) (cwFreshV cw)
-    (let cw1 (cwInd cw0)
+  (let r (cwFreshV cw)
+    (let cw1 (cwInd cw)
     (let cw2 (cwVid cw1 r)
     (let cw3 (cwCstr cw2 (addrOf clEqSp))
     (let cw4 (cwCstr cw3 (addrOf clIcmpSp))
@@ -272,8 +271,8 @@
     (let cw7 (cwVid cw6 a)
     (let cw8 (cwCstr cw7 (addrOf clCommaSp))
     (let cw9 (cwVid cw8 b)
-    (let cw10 (cwByte cw9 10)
-      (tuple cw10 r)))))))))))))
+    (let _ (cwByte cw9 10)
+      r))))))))))))
 
 
 ; "    vR = sextend.i64 vA\n" -> (cw, R)
@@ -288,18 +287,18 @@
       (cwiUnop cw (addrOf clIreduceI8Sp) a)))
 
 
-; "    vR = load.<width> vBase[+off]\n" -> (cw, R). off==0 omits the
+; "    vR = load.<width> vBase[+off]\n" -> R. off==0 omits the
 ; "+0" suffix to match T0's emit.dart byte layout.
 (defn cwiLoadOff ((cw i64) (widthCstr i64) (base i64) (off i64)) i64
-  (let (cw0 r) (cwFreshV cw)
-    (let cw1 (cwInd cw0)
+  (let r (cwFreshV cw)
+    (let cw1 (cwInd cw)
     (let cw2 (cwVid cw1 r)
     (let cw3 (cwCstr cw2 (addrOf clEqSp))
     (let cw4 (cwCstr cw3 widthCstr)
     (let cw5 (cwVid cw4 base)
     (let cw6 (if (icmpEq off 0) cw5 (cwDec (cwByte cw5 43) off))
-    (let cw7 (cwByte cw6 10)
-      (tuple cw7 r))))))))))
+    (let _ (cwByte cw6 10)
+      r)))))))))
 
 
 ; "    store.<width> vVal, vBase[+off]\n" -> cw'
@@ -409,9 +408,8 @@
       (listPush lst (nameref np nl))))
 
 
-; Walk a Term, accumulating fn and data refs. Returns (fns', data') as
-; a 2-tuple. Pre-order, left-to-right; (tuple ...) implicitly references
-; malloc, matching T0.
+; Walk a Term, accumulating fn and data refs in the stable list
+; handles in place. Returns 0. Pre-order, left-to-right.
 ;
 ; T7 dogfood: this defn pattern-matches each Term variant via (match ...)
 ; and inlines the per-shape recursion that was scattered across
@@ -420,30 +418,31 @@
 ; Term variant is enumerated above; the arm is runtime-unreachable).
 (defn collectRefs ((t Term) (fns i64) (data i64)) i64
   (match t
-    ((TLitInt _)        (tuple fns data))
-    ((TVar _ _)         (tuple fns data))
+    ((TLitInt _)        0)
+    ((TVar _ _)         0)
     ((TLet _ _ val body)
-      (let (fns1 data1) (collectRefs val fns data)
-        (collectRefs body fns1 data1)))
+      (let _ (collectRefs val fns data)
+        (collectRefs body fns data)))
     ((TIf cond th el)
-      (let (fns1 data1) (collectRefs cond fns data)
-        (let (fns2 data2) (collectRefs th fns1 data1)
-          (collectRefs el fns2 data2))))
+      (let _ (collectRefs cond fns data)
+        (let _ (collectRefs th fns data)
+          (collectRefs el fns data))))
     ((TCall np nl args n)
-      (let fns2 (namerefAdd fns np nl)
-        (collectRefsArgs args n 0 fns2 data)))
+      (let _ (namerefAdd fns np nl)
+        (collectRefsArgs args n 0 fns data)))
     ((TTailCall np nl args n)
-      (let fns2 (namerefAdd fns np nl)
-        (collectRefsArgs args n 0 fns2 data)))
+      (let _ (namerefAdd fns np nl)
+        (collectRefsArgs args n 0 fns data)))
     ((TSwitch scr cases n def)
-      (let (fns1 data1) (collectRefs scr fns data)
-        (let (fns2 data2) (collectRefsCases cases n 0 fns1 data1)
-          (collectRefs def fns2 data2))))
+      (let _ (collectRefs scr fns data)
+        (let _ (collectRefsCases cases n 0 fns data)
+          (collectRefs def fns data))))
     ((TTuple els n)
-      (let fns2 (namerefAdd fns (addrOf clMallocName) 6)
-        (collectRefsArgs els n 0 fns2 data)))
+      (let _ (namerefAdd fns (addrOf clMallocName) 6)
+        (collectRefsArgs els n 0 fns data)))
     ((TGetField tup _)  (collectRefs tup fns data))
-    ((TAddrOf np nl)    (tuple fns (namerefAdd data np nl)))
+    ((TAddrOf np nl)
+      (let _ (namerefAdd data np nl) 0))
     ((TBuiltin np nl args n)
       (let fns1 (if (sliceEqCstr np nl (addrOf biStringByte))
                          (namerefAdd fns (addrOf strByteName) 12)
@@ -489,15 +488,15 @@
     ; malloc reference too — same shape as TTuple's
     ; collectRefs arm.
     ((TFnRef np nl)
-      (let fns1 (namerefAdd fns np nl)
-        (let fns2 (namerefAdd fns1 (addrOf clMallocName) 6)
-          (tuple fns2 data))))
+      (let _ (namerefAdd fns np nl)
+        (let _ (namerefAdd fns (addrOf clMallocName) 6)
+          0)))
     ((TCallIndirect callee args n)
-      (let (fns1 data1) (collectRefs callee fns data)
-        (collectRefsArgs args n 0 fns1 data1)))
+      (let _ (collectRefs callee fns data)
+        (collectRefsArgs args n 0 fns data)))
     ((TTailCallIndirect callee args n)
-      (let (fns1 data1) (collectRefs callee fns data)
-        (collectRefsArgs args n 0 fns1 data1)))
+      (let _ (collectRefs callee fns data)
+        (collectRefsArgs args n 0 fns data)))
     ; T12 PROPOSAL §3.4: TLambda adds the lifted name (np, nl)
     ; to fnRefs so the enclosing defn's emitFnDecls produces
     ; the corresponding sigN/fnN pair; emit's TLambda arm then
@@ -511,26 +510,26 @@
     ; calls malloc. Register malloc — same shape as TTuple
     ; and the TFnRef arm.
     ((TLambda np nl _ _ _ _ _ _ _ _)
-      (let fns1 (namerefAdd fns np nl)
-        (let fns2 (namerefAdd fns1 (addrOf clMallocName) 6)
-          (tuple fns2 data))))
-    (_                  (tuple fns data))))
+      (let _ (namerefAdd fns np nl)
+        (let _ (namerefAdd fns (addrOf clMallocName) 6)
+          0)))
+    (_                  0)))
    ; mandatory default per T7; unreachable
 
 (defn collectRefsCases ((cases i64) (n i64) (i i64) (fns i64) (data i64)) i64
   (if (icmpEq i n)
-      (tuple fns data)
+      0
       (let c (loadI64 (iadd cases (imul i 8)))
-        (let (fns1 data1) (collectRefs (caseBody c) fns data)
-          (collectRefsCases cases n (iadd i 1) fns1 data1)))))
+        (let _ (collectRefs (caseBody c) fns data)
+          (collectRefsCases cases n (iadd i 1) fns data)))))
 
 
 (defn collectRefsArgs ((args i64) (n i64) (i i64) (fns i64) (data i64)) i64
   (if (icmpEq i n)
-      (tuple fns data)
+      0
       (let a (loadI64 (iadd args (imul i 8)))
-        (let (fns1 data1) (collectRefs a fns data)
-          (collectRefsArgs args n (iadd i 1) fns1 data1)))))
+        (let _ (collectRefs a fns data)
+          (collectRefsArgs args n (iadd i 1) fns data)))))
 
 
 
@@ -746,9 +745,9 @@
 (defn cwiCoerceFromI64 ((cw i64) (vid i64) (target Type)) i64
   (let tt (typeToEmitTag target)
     (if (icmpEq tt (tagLong))
-        (tuple cw vid)
+        vid
     (if (icmpEq tt (tagPtr))
-        (tuple cw vid)
+        vid
     (if (icmpEq tt (tagInt))
         (cwiUnop cw (addrOf clIreduceI32Sp) vid)
         (cwiUnop cw (addrOf clIreduceI8Sp) vid))))))
@@ -887,7 +886,7 @@
   (if (icmpEq i n)
       0
       (let de (listGet defns i)
-        (if (sliceEq np nl (defnEntryNp de) (defnEntryNl de))
+        (if (sliceEq np nl (getField de 0) (getField de 1))
             (defnEntryTakesClosure de)
             (defnTakesClosureByNameGo defns np nl (iadd i 1) n)))))
 
@@ -981,7 +980,7 @@
             (cwiLoadOff cw (addrOf clLoadI64Sp) closureVid
                          (imul (iadd slot 1) 8)))
           ; Regular eenv binding.
-          (tuple cw (eenvLookup env np nl))))))
+          (eenvLookup env np nl)))))
 
 
 ; Look up a captured name's slot index in the captures table.
@@ -1007,12 +1006,12 @@
     ((TIf _ _ _)                 (emitValueIf cw env ctx t))
     ((TCall _ _ _ _)             (emitCallValue cw env ctx t))
     ; Elaborator bug if reached: TTailCall belongs in tail position.
-    ((TTailCall _ _ _ _)         (tuple (cwcTrap cw) 0))
+    ((TTailCall _ _ _ _)         (let _ (cwcTrap cw) 0))
     ((TSwitch _ _ _ _)           (emitValueSwitch cw env ctx t))
     ((TTuple _ _)                (emitTuple cw env ctx t))
     ((TGetField tup idx)
-      (let (cw1 base) (emitValue cw env ctx tup)
-        (cwiLoadOff cw1 (addrOf clLoadI64Sp) base (imul idx 8))))
+      (let base (emitValue cw env ctx tup)
+        (cwiLoadOff cw (addrOf clLoadI64Sp) base (imul idx 8))))
     ((TAddrOf _ _)               (emitAddrof cw ctx t))
     ((TBuiltin _ _ _ _)          (emitBuiltin cw env ctx t))
     ; T11: TFnRef emits func_addr.i64 fnN; TCallIndirect emits
@@ -1020,18 +1019,18 @@
     ; in tail position; reaching it here is an elaborator bug.
     ((TFnRef _ _)                (emitFnRef cw ctx t))
     ((TCallIndirect _ _ _)       (emitCallIndirectValue cw env ctx t))
-    ((TTailCallIndirect _ _ _)   (tuple (cwcTrap cw) 0))
+    ((TTailCallIndirect _ _ _)   (let _ (cwcTrap cw) 0))
     ; T12: TLambda lowers to func_addr.i64 against the lifted
     ; defn's name (registered by liftLambdas in programFns and
     ; added to the enclosing defn's fnRefs by collectRefs).
     ((TLambda _ _ _ _ _ _ _ _ _ _)   (emitLambdaValue cw env ctx t))
     ; Structurally unreachable; mandatory per T7 §2b.
-    (_                           (tuple (cwcTrap cw) 0))))
+    (_                           (let _ (cwcTrap cw) 0))))
 
 
 (defn emitValueLet ((cw i64) (env i64) (ctx i64) (t Term)) i64
-  (let (cw1 v) (emitValue cw env ctx (tLetVal t))
-    (emitValue cw1
+  (let v (emitValue cw env ctx (tLetVal t))
+    (emitValue cw
                 (eenvExtend env (tLetNp t) (tLetNl t) v)
                 (feenvExtendLet ctx t)
                 (tLetBody t))))
@@ -1052,17 +1051,17 @@
                           (trap i64) (bTrap i64) (bBody i64) (bMerge i64)) i64
   (let cond (tIfCond t)
     (let el (tIfEl t)
-      (let (cw1 vc) (emitValue cw env ctx cond)
+      (let vc (emitValue cw env ctx cond)
         (let next (emitTrapChainNext t)
           (if (icmpEq next 0)
-              (let cw2 (cwcBrif cw1 vc bTrap bBody)
+              (let cw2 (cwcBrif cw vc bTrap bBody)
                 (let cw3 (cwcBlockHeader cw2 bTrap)
                   (let cw4 (emitTail cw3 env ctx trap)
                     (let cw5 (cwcBlockHeader cw4 bBody)
-                      (let (cw6 vBody) (emitValue cw5 env ctx el)
-                        (cwcJumpArg cw6 bMerge vBody))))))
-              (let (cw2 bNext) (cwFreshB cw1)
-                (let cw3 (cwcBrif cw2 vc bTrap bNext)
+                      (let vBody (emitValue cw5 env ctx el)
+                        (cwcJumpArg cw5 bMerge vBody))))))
+              (let bNext (cwFreshB cw)
+                (let cw3 (cwcBrif cw vc bTrap bNext)
                   (let cw4 (cwcBlockHeader cw3 bNext)
                     (emitValueTrapChain cw4 env ctx next trap
                                         bTrap bBody bMerge))))))))))
@@ -1071,49 +1070,49 @@
                          (trap i64) (bTrap i64) (bBody i64)) i64
   (let cond (tIfCond t)
     (let el (tIfEl t)
-      (let (cw1 vc) (emitValue cw env ctx cond)
+      (let vc (emitValue cw env ctx cond)
         (let next (emitTrapChainNext t)
           (if (icmpEq next 0)
-              (let cw2 (cwcBrif cw1 vc bTrap bBody)
+              (let cw2 (cwcBrif cw vc bTrap bBody)
                 (let cw3 (cwcBlockHeader cw2 bTrap)
                   (let cw4 (emitTail cw3 env ctx trap)
                     (let cw5 (cwcBlockHeader cw4 bBody)
                       (emitTail cw5 env ctx el)))))
-              (let (cw2 bNext) (cwFreshB cw1)
-                (let cw3 (cwcBrif cw2 vc bTrap bNext)
+              (let bNext (cwFreshB cw)
+                (let cw3 (cwcBrif cw vc bTrap bNext)
                   (let cw4 (cwcBlockHeader cw3 bNext)
                     (emitTailTrapChain cw4 env ctx next trap
                                        bTrap bBody))))))))))
 
 (defn emitValueIf ((cw i64) (env i64) (ctx i64) (t Term)) i64
   (if (icmpNe (emitTrapChainNext t) 0)
-      (let (cw0 bTrap) (cwFreshB cw)
-        (let (cw1 bBody) (cwFreshB cw0)
-          (let (cw2 bMerge) (cwFreshB cw1)
-            (let cw3 (emitValueTrapChain cw2 env ctx t (tIfTh t)
+      (let bTrap (cwFreshB cw)
+        (let bBody (cwFreshB cw)
+          (let bMerge (cwFreshB cw)
+            (let cw3 (emitValueTrapChain cw env ctx t (tIfTh t)
                                          bTrap bBody bMerge)
-              (let (cw4 vM) (cwFreshV cw3)
-                (let cw5 (cwcMergeHeader cw4 bMerge vM)
-                  (tuple cw5 vM)))))))
+              (let vM (cwFreshV cw3)
+                (let _ (cwcMergeHeader cw3 bMerge vM)
+                  vM))))))
       (if (icmpEq (selectSafeIf t) 1)
-          (let (cw1 vc) (emitValue cw env ctx (tIfCond t))
-            (let (cw2 vt) (emitValue cw1 env ctx (tIfTh t))
-              (let (cw3 ve) (emitValue cw2 env ctx (tIfEl t))
-                (cwiSelect cw3 vc vt ve))))
-          (let (cw1 vc)     (emitValue cw env ctx (tIfCond t))
-            (let (cw2 bThen)  (cwFreshB cw1)
-            (let (cw3 bElse)  (cwFreshB cw2)
-            (let (cw4 bMerge) (cwFreshB cw3)
-            (let cw5 (cwcBrif cw4 vc bThen bElse)
+          (let vc (emitValue cw env ctx (tIfCond t))
+            (let vt (emitValue cw env ctx (tIfTh t))
+              (let ve (emitValue cw env ctx (tIfEl t))
+                (cwiSelect cw vc vt ve))))
+          (let vc     (emitValue cw env ctx (tIfCond t))
+            (let bThen  (cwFreshB cw)
+            (let bElse  (cwFreshB cw)
+            (let bMerge (cwFreshB cw)
+            (let cw5 (cwcBrif cw vc bThen bElse)
             (let cw6 (cwcBlockHeader cw5 bThen)
-            (let (cw7 vt)     (emitValue cw6 env ctx (tIfTh t))
-            (let cw8 (cwcJumpArg cw7 bMerge vt)
+            (let vt     (emitValue cw6 env ctx (tIfTh t))
+            (let cw8 (cwcJumpArg cw6 bMerge vt)
             (let cw9 (cwcBlockHeader cw8 bElse)
-            (let (cwa ve)     (emitValue cw9 env ctx (tIfEl t))
-            (let cwb (cwcJumpArg cwa bMerge ve)
-            (let (cwc vM)     (cwFreshV cwb)
-            (let cwd (cwcMergeHeader cwc bMerge vM)
-              (tuple cwd vM)))))))))))))))))
+            (let ve     (emitValue cw9 env ctx (tIfEl t))
+            (let cwb (cwcJumpArg cw9 bMerge ve)
+            (let vM     (cwFreshV cwb)
+            (let _ (cwcMergeHeader cwb bMerge vM)
+              vM))))))))))))))))
 
 
 ; Switch in value position: sequential icmp+brif, then case bodies and
@@ -1123,18 +1122,18 @@
     (let cases (tSwitchCases t)
     (let n     (tSwitchN t)
     (let def   (tSwitchDef t)
-    (let (cw1 vs)     (emitValue cw env ctx scr)
-    (let (cw2 cbs)    (allocBlocks cw1 n)
-    (let (cw3 defB)   (cwFreshB cw2)
-    (let (cw4 mergeB) (cwFreshB cw3)
-    (let cw5 (emitSwitchChain cw4 vs cases n 0 cbs defB)
+    (let vs     (emitValue cw env ctx scr)
+    (let cbs    (allocBlocks cw n)
+    (let defB   (cwFreshB cw)
+    (let mergeB (cwFreshB cw)
+    (let cw5 (emitSwitchChain cw vs cases n 0 cbs defB)
     (let cw6 (emitSwitchCasesValue cw5 env ctx cases n 0 cbs mergeB)
     (let cw7 (cwcBlockHeader cw6 defB)
-    (let (cw8 vd)     (emitValue cw7 env ctx def)
-    (let cw9 (cwcJumpArg cw8 mergeB vd)
-    (let (cwa vM)     (cwFreshV cw9)
-    (let cwb (cwcMergeHeader cwa mergeB vM)
-      (tuple cwb vM)))))))))))))))))
+    (let vd     (emitValue cw7 env ctx def)
+    (let cw9 (cwcJumpArg cw7 mergeB vd)
+    (let vM     (cwFreshV cw9)
+    (let _ (cwcMergeHeader cw9 mergeB vM)
+      vM))))))))))))))))
 
 
 ; Allocate `n` fresh block-ids; returns (cw, list-of-ints).
@@ -1144,10 +1143,10 @@
 
 (defn allocBlocksGo ((cw i64) (n i64) (i i64) (acc i64)) i64
   (if (icmpEq i n)
-      (tuple cw acc)
+      acc
       (let p (cwFreshB cw)
-        (allocBlocksGo (getField p 0) n (iadd i 1)
-                         (listPush acc (getField p 1))))))
+        (allocBlocksGo cw n (iadd i 1)
+                         (listPush acc p)))))
 
 
 ; The icmp-chain for a switch:
@@ -1158,10 +1157,10 @@
   (if (icmpEq i n)
       (cwcJump cw defB)
       (let c (loadI64 (iadd cases (imul i 8)))
-        (let (cw1 tagV)  (cwiIconst cw (caseTag c))
-        (let (cw2 cmpV)  (cwiIcmp cw1 (addrOf clCmpEq) vs tagV)
-        (let (cw3 nextB) (cwFreshB cw2)
-        (let cw4 (cwcBrif cw3 cmpV (listGet cbs i) nextB)
+        (let tagV  (cwiIconst cw (caseTag c))
+        (let cmpV  (cwiIcmp cw (addrOf clCmpEq) vs tagV)
+        (let nextB (cwFreshB cw)
+        (let cw4 (cwcBrif cw cmpV (listGet cbs i) nextB)
         (let cw5 (cwcBlockHeader cw4 nextB)
           (emitSwitchChain cw5 vs cases n (iadd i 1) cbs defB)))))))))
 
@@ -1172,8 +1171,8 @@
       cw
       (let c (loadI64 (iadd cases (imul i 8)))
         (let cw1 (cwcBlockHeader cw (listGet cbs i))
-          (let (cw2 v) (emitValue cw1 env ctx (caseBody c))
-            (let cw3 (cwcJumpArg cw2 mergeB v)
+          (let v (emitValue cw1 env ctx (caseBody c))
+            (let cw3 (cwcJumpArg cw1 mergeB v)
               (emitSwitchCasesValue cw3 env ctx cases n (iadd i 1) cbs mergeB)))))))
 
 
@@ -1189,13 +1188,13 @@
 
 (defn emitCallArgsGo ((cw i64) (env i64) (ctx i64) (csig i64) (args i64) (n i64) (i i64) (buf i64)) i64
   (if (icmpEq i n)
-      (tuple cw buf)
+      buf
       (let a (loadI64 (iadd args (imul i 8)))
-        (let (cw1 raw) (emitValue cw env ctx a)
+        (let raw (emitValue cw env ctx a)
           (let target (pTy (listGet (fnSigParams csig) i))
-          (let (cw2 v) (cwiCoerceFromI64 cw1 raw target)
+          (let v (cwiCoerceFromI64 cw raw target)
           (let _ (storeI64 v (iadd buf (imul i 8)))
-            (emitCallArgsGo cw2 env ctx csig args n (iadd i 1) buf))))))))
+            (emitCallArgsGo cw env ctx csig args n (iadd i 1) buf))))))))
 
 
 ; Write "fnN(arg0, arg1, ...)" given a block of arg vid ints.
@@ -1800,14 +1799,14 @@
       0))
 
 (defn staticSymbolVal ((cw i64) (gvIdx i64)) i64
-  (let (cw0 r) (cwFreshV cw)
-    (let cw1 (cwInd cw0)
+  (let r (cwFreshV cw)
+    (let cw1 (cwInd cw)
       (let cw2 (cwVid cw1 r)
         (let cw3 (cwCstr cw2 (addrOf clEqSp))
           (let cw4 (cwCstr cw3 (addrOf clSymbolValSp))
             (let cw5 (cwCstr cw4 (addrOf clGvName))
               (let cw6 (cwDec cw5 gvIdx)
-                (tuple (cwByte cw6 10) r)))))))))
+                (let _ (cwByte cw6 10) r)))))))))
 
 (defn staticWriteJump2 ((cw i64) (b i64) (a0 i64) (a1 i64)) i64
   (let cw1 (cwInd cw)
@@ -1841,41 +1840,41 @@
         (let pIn (loadI64 vids)
           (let iIn (loadI64 (iadd vids 8))
             (let accIn (loadI64 (iadd vids 16))
-              (let (cw1 hdr) (cwFreshB cw)
-                (let (cw2 pBuf) (allocLoopVids cw1 2)
-                  (let (cw3 digitB) (cwFreshB cw2)
-                    (let (cw4 nonDigitB) (cwFreshB cw3)
-                      (let (cw5 storeB) (cwFreshB cw4)
-                        (let (cw6 zeroB) (cwFreshB cw5)
-                          (let (cw7 mergeB) (cwFreshB cw6)
-                            (let (cw8 c48) (cwiIconst cw7 48)
-                              (let (cw9 c10) (cwiIconst cw8 10)
-                                (let (cw10 c9) (cwiIconst cw9 9)
-                                  (let (cw11 c1) (cwiIconst cw10 1)
-                                    (let cw12 (staticWriteJump2 cw11 hdr iIn accIn)
+              (let hdr (cwFreshB cw)
+                (let pBuf (allocLoopVids cw 2)
+                  (let digitB (cwFreshB cw)
+                    (let nonDigitB (cwFreshB cw)
+                      (let storeB (cwFreshB cw)
+                        (let zeroB (cwFreshB cw)
+                          (let mergeB (cwFreshB cw)
+                            (let c48 (cwiIconst cw 48)
+                              (let c10 (cwiIconst cw 10)
+                                (let c9 (cwiIconst cw 9)
+                                  (let c1 (cwiIconst cw 1)
+                                    (let cw12 (staticWriteJump2 cw hdr iIn accIn)
                                       (let iL (loadI64 pBuf)
                                         (let accL (loadI64 (iadd pBuf 8))
                                           (let cw13 (staticWriteHeader2 cw12 hdr iL accL)
-                                            (let (cw14 addr) (cwiBinop cw13 (addrOf clIaddSp) pIn iL)
-                                              (let (cw15 bV) (cwiLoadOff cw14 (addrOf clUload8Sp) addr 0)
-                                                (let (cw16 digV) (cwiBinop cw15 (addrOf clIsubSp) bV c48)
-                                                  (let (cw17 cmp) (cwiIcmp cw16 (addrOf rangeCheckUleName) digV c9)
-                                                    (let cw18 (cwcBrif cw17 cmp digitB nonDigitB)
+                                            (let addr (cwiBinop cw13 (addrOf clIaddSp) pIn iL)
+                                              (let bV (cwiLoadOff cw13 (addrOf clUload8Sp) addr 0)
+                                                (let digV (cwiBinop cw13 (addrOf clIsubSp) bV c48)
+                                                  (let cmp (cwiIcmp cw13 (addrOf rangeCheckUleName) digV c9)
+                                                    (let cw18 (cwcBrif cw13 cmp digitB nonDigitB)
                                                       (let cw19 (cwcBlockHeader cw18 digitB)
-                                                        (let (cw20 i2) (cwiBinop cw19 (addrOf clIaddSp) iL c1)
-                                                          (let (cw21 mul) (cwiBinop cw20 (addrOf clImulSp) accL c10)
-                                                            (let (cw22 acc2) (cwiBinop cw21 (addrOf clIaddSp) mul digV)
-                                                              (let cw23 (staticWriteJump2 cw22 hdr i2 acc2)
+                                                        (let i2 (cwiBinop cw19 (addrOf clIaddSp) iL c1)
+                                                          (let mul (cwiBinop cw19 (addrOf clImulSp) accL c10)
+                                                            (let acc2 (cwiBinop cw19 (addrOf clIaddSp) mul digV)
+                                                              (let cw23 (staticWriteJump2 cw19 hdr i2 acc2)
                                                                 (let cw24 (cwcBlockHeader cw23 nonDigitB)
-                                                                  (let (cw25 zcmp) (cwiIcmp cw24 (addrOf clCmpEq) iL iIn)
-                                                                    (let cw26 (cwcBrif cw25 zcmp zeroB storeB)
+                                                                  (let zcmp (cwiIcmp cw24 (addrOf clCmpEq) iL iIn)
+                                                                    (let cw26 (cwcBrif cw24 zcmp zeroB storeB)
                                                                       (let cw27 (cwcBlockHeader cw26 storeB)
-                                                                        (let (cw28 addrV) (staticSymbolVal cw27 gvIdx)
-                                                                          (let cw29 (cwiStoreOff cw28 (addrOf clStoreI64Sp) accL addrV 0)
+                                                                        (let addrV (staticSymbolVal cw27 gvIdx)
+                                                                          (let cw29 (cwiStoreOff cw27 (addrOf clStoreI64Sp) accL addrV 0)
                                                                             (let cw30 (cwcJumpArg cw29 mergeB iL)
                                                                               (let cw31 (cwcBlockHeader cw30 zeroB)
-                                                                                (let (cw32 mn) (cwiIconst cw31 -1)
-                                                                                  (let cw33 (cwcJumpArg cw32 mergeB mn)
+                                                                                (let mn (cwiIconst cw31 -1)
+                                                                                  (let cw33 (cwcJumpArg cw31 mergeB mn)
                                                                                     (staticEmitMerge cw33 mergeB)))))))))))))))))))))))))))))))))))))))))))
 ; Return (kind, data-entry, effective-length), or 0 for the generic path.
 ; kind 1 is appStr; kind 2 is unguarded jExpect; kind 3 is a length-guarded
@@ -1910,12 +1909,12 @@
 ; retain the generic call path.
 
 (defn staticAddConst ((cw i64) (v i64) (k i64)) i64
-  (let (cw1 kc) (cwiIconst cw k)
-    (cwiBinop cw1 (addrOf clIaddSp) v kc)))
+  (let kc (cwiIconst cw k)
+    (cwiBinop cw (addrOf clIaddSp) v kc)))
 
 (defn staticEmitMerge ((cw i64) (mergeB i64)) i64
-  (let (cw1 vM) (cwFreshV cw)
-    (tuple (cwcMergeHeader cw1 mergeB vM) vM)))
+  (let vM (cwFreshV cw)
+    (let _ (cwcMergeHeader cw mergeB vM) vM)))
 
 ; The recognizer has proved that the literal address occurs only at this call.
 ; Emit the known payload directly; no runtime literal load or alias check is
@@ -1925,10 +1924,10 @@
   (if (icmpEq j L)
       (if (icmpEq L 0)
           (cwcJumpArg cw mergeB atV)
-          (let (cw1 rv) (staticAddConst cw atV L)
-            (cwcJumpArg cw1 mergeB rv)))
-      (let (cw1 byte) (cwiIconst cw (iand (loadI8 (iadd bp j)) 255))
-        (let cw2 (cwiStoreOff cw1 (addrOf clStoreI8Sp) byte destV j)
+          (let rv (staticAddConst cw atV L)
+            (cwcJumpArg cw mergeB rv)))
+      (let byte (cwiIconst cw (iand (loadI8 (iadd bp j)) 255))
+        (let cw2 (cwiStoreOff cw (addrOf clStoreI8Sp) byte destV j)
           (staticAppConstGo cw2 bp destV atV mergeB (iadd j 1) L)))))
 
 ; Pack literal payloads of four or more bytes into exact-width little-endian
@@ -1948,18 +1947,18 @@
        (ishl (staticAppWord32 bp (iadd j 4)) 32)))
 
 (defn staticAppStore64 ((cw i64) (bp i64) (destV i64) (j i64)) i64
-  (let (cw1 v) (cwiIconst cw (staticAppWord64 bp j))
-    (cwiStoreOff cw1 (addrOf clStoreI64Sp) v destV j)))
+  (let v (cwiIconst cw (staticAppWord64 bp j))
+    (cwiStoreOff cw (addrOf clStoreI64Sp) v destV j)))
 
 (defn staticAppStore32 ((cw i64) (bp i64) (destV i64) (j i64)) i64
-  (let (cw1 v) (cwiIconst cw (staticAppWord32 bp j))
-    (let (cw2 v32) (cwiIreduce cw1 (addrOf clI32Name) v)
-      (cwiStoreOff cw2 (addrOf clStoreI32Sp) v32 destV j))))
+  (let v (cwiIconst cw (staticAppWord32 bp j))
+    (let v32 (cwiIreduce cw (addrOf clI32Name) v)
+      (cwiStoreOff cw (addrOf clStoreI32Sp) v32 destV j))))
 
 (defn staticAppStore8 ((cw i64) (bp i64) (destV i64) (j i64)) i64
-  (let (cw1 v) (cwiIconst cw (staticAppByte bp j))
-    (let (cw2 v8) (cwiIreduce cw1 (addrOf clI8Name) v)
-      (cwiStoreOff cw2 (addrOf clStoreI8Sp) v8 destV j))))
+  (let v (cwiIconst cw (staticAppByte bp j))
+    (let v8 (cwiIreduce cw (addrOf clI8Name) v)
+      (cwiStoreOff cw (addrOf clStoreI8Sp) v8 destV j))))
 
 (defn staticAppConstPacked ((cw i64) (bp i64) (destV i64) (atV i64)
                             (mergeB i64) (j i64) (L i64)) i64
@@ -1971,8 +1970,8 @@
           (staticAppConstPacked (staticAppStore32 cw bp destV j) bp destV atV
             mergeB (iadd j 4) L)
         (if (icmpEq rem 0)
-            (let (cw1 rv) (staticAddConst cw atV L)
-              (cwcJumpArg cw1 mergeB rv))
+            (let rv (staticAddConst cw atV L)
+              (cwcJumpArg cw mergeB rv))
             (staticAppConstPacked (staticAppStore8 cw bp destV j) bp destV atV
               mergeB (iadd j 1) L))))))
 
@@ -1981,19 +1980,19 @@
     (let bp (dataEntryBp (getField spec 1))
       (let pV (loadI64 vids)
         (let atV (loadI64 (iadd vids 8))
-          (let (cw1 mergeB) (allocBlocks cw 1)
-            (let (cw2 destV) (cwiBinop cw1 (addrOf clIaddSp) pV atV)
+          (let mergeB (allocBlocks cw 1)
+            (let destV (cwiBinop cw (addrOf clIaddSp) pV atV)
               (let cw3 (if (icmpGe L 4)
-                           (staticAppConstPacked cw2 bp destV atV
+                           (staticAppConstPacked cw bp destV atV
                              (listGet mergeB 0) 0 L)
-                           (staticAppConstGo cw2 bp destV atV
+                           (staticAppConstGo cw bp destV atV
                              (listGet mergeB 0) 0 L))
                 (staticEmitMerge cw3 (listGet mergeB 0))))))))))
 
 (defn staticExpectFail ((cw i64) (failB i64) (mergeB i64)) i64
   (let cw1 (cwcBlockHeader cw failB)
-    (let (cw2 mn) (cwiIconst cw1 -1)
-      (cwcJumpArg cw2 mergeB mn))))
+    (let mn (cwiIconst cw1 -1)
+      (cwcJumpArg cw1 mergeB mn))))
 
 ; Compare the input with the known payload bytes. The input load and mismatch
 ; branch remain in the original order; the proven immutable literal needs no
@@ -2004,13 +2003,13 @@
     (if (icmpEq j L)
         (if (icmpEq L 0)
             (cwcJumpArg cw1 mergeB iV)
-            (let (cw2 rv) (staticAddConst cw1 iV L)
-              (cwcJumpArg cw2 mergeB rv)))
-        (let (cw2 inRaw) (cwiLoadOff cw1 (addrOf clUload8Sp) inBaseV j)
-          (let (cw3 byte) (cwiIconst cw2 (iand (loadI8 (iadd bp j)) 255))
-            (let (cw4 cmp) (cwiIcmp cw3 (addrOf clCmpEq) inRaw byte)
-              (let (cw5 cond) (cwiSextend cw4 cmp)
-                (let cw6 (cwcBrif cw5 cond (listGet nextB (iadd j 1)) failB)
+            (let rv (staticAddConst cw1 iV L)
+              (cwcJumpArg cw1 mergeB rv)))
+        (let inRaw (cwiLoadOff cw1 (addrOf clUload8Sp) inBaseV j)
+          (let byte (cwiIconst cw1 (iand (loadI8 (iadd bp j)) 255))
+            (let cmp (cwiIcmp cw1 (addrOf clCmpEq) inRaw byte)
+              (let cond (cwiSextend cw1 cmp)
+                (let cw6 (cwcBrif cw1 cond (listGet nextB (iadd j 1)) failB)
                   (staticExpectConstNext cw6 bp iV inBaseV nextB failB mergeB
                                          (iadd j 1) L)))))))))
 
@@ -2019,11 +2018,11 @@
     (let bp (dataEntryBp (getField spec 1))
       (let pV (loadI64 vids)
         (let iV (loadI64 (iadd vids 8))
-          (let (cw1 nextB) (allocBlocks cw (iadd L 1))
-            (let (cw2 failB) (cwFreshB cw1)
-              (let (cw3 mergeB) (cwFreshB cw2)
-                (let (cw4 inBaseV) (cwiBinop cw3 (addrOf clIaddSp) pV iV)
-                  (let cw5 (cwcJump cw4 (listGet nextB 0))
+          (let nextB (allocBlocks cw (iadd L 1))
+            (let failB (cwFreshB cw)
+              (let mergeB (cwFreshB cw)
+                (let inBaseV (cwiBinop cw (addrOf clIaddSp) pV iV)
+                  (let cw5 (cwcJump cw (listGet nextB 0))
                     (let cw6 (staticExpectConstNext cw5 bp iV inBaseV nextB
                                                     failB mergeB 0 L)
                       (let cw7 (staticExpectFail cw6 failB mergeB)
@@ -2051,9 +2050,9 @@
           (staticAppByte bp k)))))
 
 (defn staticGuardedMatch ((cw i64) (iV i64) (L i64) (mergeB i64)) i64
-  (let (cw1 lc) (cwiIconst cw L)
-    (let (cw2 rv) (cwiBinop cw1 (addrOf clIaddSp) iV lc)
-      (cwcJumpArg cw2 mergeB rv))))
+  (let lc (cwiIconst cw L)
+    (let rv (cwiBinop cw (addrOf clIaddSp) iV lc)
+      (cwcJumpArg cw mergeB rv))))
 
 ; Guard for a W-byte load at offset k: prove 0 <= i + k and
 ; i + k + W <= limit for the full i64 domain without overflow. With
@@ -2066,23 +2065,23 @@
                              (baseInV i64) (mergeB i64) (failB i64)
                              (fbList i64) (edgeList i64)
                              (k i64) (L i64) (W i64)) i64
-  (let (cw1 kc) (cwiIconst cw (iadd k W))
-    (let (cw2 sum) (cwiBinop cw1 (addrOf clIaddSp) iV kc)
-      (let (cw3 c1f) (cwiIcmp cw2 (addrOf clCmpSlt) sum kc)
-        (let (cw4 guardB) (cwFreshB cw3)
-          (let cw5 (cwcBrif cw4 c1f (listGet fbList k) guardB)
+  (let kc (cwiIconst cw (iadd k W))
+    (let sum (cwiBinop cw (addrOf clIaddSp) iV kc)
+      (let c1f (cwiIcmp cw (addrOf clCmpSlt) sum kc)
+        (let guardB (cwFreshB cw)
+          (let cw5 (cwcBrif cw c1f (listGet fbList k) guardB)
             (let cw6 (cwcBlockHeader cw5 guardB)
-              (let (cw7 c2f) (cwiIcmp cw6 (addrOf clCmpSgt) sum limitV)
-                (let (cw8 okB) (cwFreshB cw7)
-                  (let cw9 (cwcBrif cw8 c2f (listGet fbList k) okB)
+              (let c2f (cwiIcmp cw6 (addrOf clCmpSgt) sum limitV)
+                (let okB (cwFreshB cw6)
+                  (let cw9 (cwcBrif cw6 c2f (listGet fbList k) okB)
                     (let cw10 (cwcBlockHeader cw9 okB)
-                      (let (cw11 raw) (cwiLoadOff cw10
+                      (let raw (cwiLoadOff cw10
                                          (staticGuardedLoadCstr W) baseInV k)
-                        (let (cw12 litW) (cwiIconst cw11
+                        (let litW (cwiIconst cw10
                                            (staticGuardedLitWord bp k W))
-                          (let (cw13 cmpF) (cwiIcmp cw12 (addrOf clCmpNe) raw litW)
-                            (let (cw14 nextB) (cwFreshB cw13)
-                              (let cw15 (cwcBrif cw14 cmpF (listGet edgeList k) nextB)
+                          (let cmpF (cwiIcmp cw10 (addrOf clCmpNe) raw litW)
+                            (let nextB (cwFreshB cw10)
+                              (let cw15 (cwcBrif cw10 cmpF (listGet edgeList k) nextB)
                                 (let cw16 (cwcBlockHeader cw15 nextB)
                                   (if (icmpEq (iadd k W) L)
                                       (staticGuardedMatch cw16 iV L mergeB)
@@ -2094,17 +2093,17 @@
                              (baseInV i64) (mergeB i64) (failB i64)
                              (fbList i64) (edgeList i64)
                              (k i64) (L i64)) i64
-  (let (cw1 kc) (cwiIconst cw k)
-    (let (cw2 ik) (cwiBinop cw1 (addrOf clIaddSp) iV kc)
-      (let (cw3 cF) (cwiIcmp cw2 (addrOf clCmpSge) ik limitV)
-        (let (cw4 okB) (cwFreshB cw3)
-          (let cw5 (cwcBrif cw4 cF failB okB)
+  (let kc (cwiIconst cw k)
+    (let ik (cwiBinop cw (addrOf clIaddSp) iV kc)
+      (let cF (cwiIcmp cw (addrOf clCmpSge) ik limitV)
+        (let okB (cwFreshB cw)
+          (let cw5 (cwcBrif cw cF failB okB)
             (let cw6 (cwcBlockHeader cw5 okB)
-              (let (cw7 raw) (cwiLoadOff cw6 (addrOf clUload8Sp) baseInV k)
-                (let (cw8 litB) (cwiIconst cw7 (staticAppByte bp k))
-                  (let (cw9 cmpF) (cwiIcmp cw8 (addrOf clCmpNe) raw litB)
-                    (let (cw10 nextB) (cwFreshB cw9)
-                      (let cw11 (cwcBrif cw10 cmpF (listGet edgeList k) nextB)
+              (let raw (cwiLoadOff cw6 (addrOf clUload8Sp) baseInV k)
+                (let litB (cwiIconst cw6 (staticAppByte bp k))
+                  (let cmpF (cwiIcmp cw6 (addrOf clCmpNe) raw litB)
+                    (let nextB (cwFreshB cw6)
+                      (let cw11 (cwcBrif cw6 cmpF (listGet edgeList k) nextB)
                         (let cw12 (cwcBlockHeader cw11 nextB)
                           (if (icmpEq (iadd k 1) L)
                               (staticGuardedMatch cw12 iV L mergeB)
@@ -2140,21 +2139,21 @@
   (if (icmpGe j L)
       cw
       (let cw1 (cwcBlockHeader cw (listGet fbList j))
-        (let (cw2 jc) (cwiIconst cw1 j)
-          (let (cw3 ik) (cwiBinop cw2 (addrOf clIaddSp) iV jc)
-            (let (cw4 cF) (cwiIcmp cw3 (addrOf clCmpSge) ik limitV)
-              (let (cw5 okB) (cwFreshB cw4)
-                (let cw6 (cwcBrif cw5 cF failB okB)
+        (let jc (cwiIconst cw1 j)
+          (let ik (cwiBinop cw1 (addrOf clIaddSp) iV jc)
+            (let cF (cwiIcmp cw1 (addrOf clCmpSge) ik limitV)
+              (let okB (cwFreshB cw1)
+                (let cw6 (cwcBrif cw1 cF failB okB)
                   (let cw7 (cwcBlockHeader cw6 okB)
-                    (let (cw8 raw) (cwiLoadOff cw7 (addrOf clUload8Sp) baseInV j)
-                      (let (cw9 litB) (cwiIconst cw8 (staticAppByte bp j))
-                        (let (cw10 cmpF) (cwiIcmp cw9 (addrOf clCmpNe) raw litB)
+                    (let raw (cwiLoadOff cw7 (addrOf clUload8Sp) baseInV j)
+                      (let litB (cwiIconst cw7 (staticAppByte bp j))
+                        (let cmpF (cwiIcmp cw7 (addrOf clCmpNe) raw litB)
                           (if (icmpEq (iadd j 1) L)
-                              (let (cw11 successB) (cwFreshB cw10)
-                                (let cw12 (cwcBrif cw11 cmpF failB successB)
+                              (let successB (cwFreshB cw7)
+                                (let cw12 (cwcBrif cw7 cmpF failB successB)
                                   (let cw13 (cwcBlockHeader cw12 successB)
                                     (staticGuardedMatch cw13 iV L mergeB))))
-                              (let cw11 (cwcBrif cw10 cmpF failB
+                              (let cw11 (cwcBrif cw7 cmpF failB
                                           (listGet fbList (iadd j 1)))
                                 (staticGuardedEmitFallbackChain cw11 bp iV
                                   limitV baseInV mergeB failB fbList
@@ -2182,13 +2181,13 @@
       (let pV (loadI64 vids)
         (let iV (loadI64 (iadd vids 8))
           (let limitV (loadI64 (iadd vids 32))
-            (let (cw1 mergeB) (cwFreshB cw)
-              (let (cw2 failB) (cwFreshB cw1)
-                (let (cw3 fbList) (allocBlocks cw2 L)
-                  (let (cw3b edgeList) (allocBlocks cw3 L)
-                    (let (cw4 baseInV) (cwiBinop cw3b (addrOf clIaddSp) pV iV)
-                      (let (cw5 startB) (cwFreshB cw4)
-                        (let cw6 (cwcJump cw5 startB)
+            (let mergeB (cwFreshB cw)
+              (let failB (cwFreshB cw)
+                (let fbList (allocBlocks cw L)
+                  (let edgeList (allocBlocks cw L)
+                    (let baseInV (cwiBinop cw (addrOf clIaddSp) pV iV)
+                      (let startB (cwFreshB cw)
+                        (let cw6 (cwcJump cw startB)
                           (let cw7 (cwcBlockHeader cw6 startB)
                             (let cw8 (staticGuardedStep cw7 bp iV limitV baseInV
                                         mergeB failB fbList edgeList 0 L)
@@ -2197,8 +2196,8 @@
                                 (let cw10 (staticGuardedEmitFallbackChain cw9 bp iV
                                              limitV baseInV mergeB failB fbList 0 L)
                                   (let cw11 (cwcBlockHeader cw10 failB)
-                                    (let (cw12 mn) (cwiIconst cw11 -1)
-                                      (let cw13 (cwcJumpArg cw12 mergeB mn)
+                                    (let mn (cwiIconst cw11 -1)
+                                      (let cw13 (cwcJumpArg cw11 mergeB mn)
                                         (staticEmitMerge cw13 mergeB)))))))))))))))))))))
 
 (defn staticEmitSpecialized ((cw i64) (env i64) (ctx i64) (t Term) (spec i64) (vids i64)) i64
@@ -2222,8 +2221,8 @@
             (if (icmpEq spec 0)
                 (emitCallValueGeneric cw env ctx t)
                 (let csig (let entry (fnFind (programFns (ecProg ctx)) np nl) (fnEntrySig entry))
-                  (let (cw1 vids) (emitCallArgs cw env ctx csig args n)
-                    (staticEmitSpecialized cw1 env ctx t spec vids))))))))))
+                  (let vids (emitCallArgs cw env ctx csig args n)
+                    (staticEmitSpecialized cw env ctx t spec vids))))))))))
 
 (defn emitCallValueGeneric ((cw i64) (env i64) (ctx i64) (t Term)) i64
   (let np (tCallNp t)
@@ -2231,7 +2230,7 @@
     (let args (tCallArgs t)
     (let n (tCallN t)
     (let csig (let entry (fnFind (programFns (ecProg ctx)) np nl) (fnEntrySig entry))
-    (let (cw1 vids) (emitCallArgs cw env ctx csig args n)
+    (let vids (emitCallArgs cw env ctx csig args n)
     (let fnIdx (namerefFind (ecFns ctx) np nl)
     (let ret (fnSigRet csig)
     ; T10b2a: callee-return dispatch goes through typeToEmitTag
@@ -2240,21 +2239,21 @@
     ; T9 escape hatch comment.
     (let rt (typeToEmitTag ret)
     (if (icmpEq rt (tagNoreturn))
-        (let cw2 (cwCstr (cwInd cw1) (addrOf clCallSp))
+        (let cw2 (cwCstr (cwInd cw) (addrOf clCallSp))
           (let cw3 (cwWriteCallTail cw2 fnIdx vids n)
-            (tuple (cwByte cw3 10) 0)))
+            (let _ (cwByte cw3 10) 0)))
     (if (iand (icmpNe rt (tagInt)) (icmpNe rt (tagByte)))
         ; i64 / ptr: result is a single fresh vid.
-        (let (cw2 r) (cwFreshV cw1)
-          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+        (let r (cwFreshV cw)
+          (let cw3 (cwCstr (cwInd cw) (addrOf clVeeName))
           (let cw4 (cwDec cw3 r)
           (let cw5 (cwCstr cw4 (addrOf clEqSp))
           (let cw6 (cwCstr cw5 (addrOf clCallSp))
           (let cw7 (cwWriteCallTail cw6 fnIdx vids n)
-            (tuple (cwByte cw7 10) r)))))))
+            (let _ (cwByte cw7 10) r)))))))
         ; i32 / i8: emit "vRaw = call ..." then sextend.i64 to vR.
-        (let (cw2 raw) (cwFreshV cw1)
-          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+        (let raw (cwFreshV cw)
+          (let cw3 (cwCstr (cwInd cw) (addrOf clVeeName))
           (let cw4 (cwDec cw3 raw)
           (let cw5 (cwCstr cw4 (addrOf clEqSp))
           (let cw6 (cwCstr cw5 (addrOf clCallSp))
@@ -2287,7 +2286,7 @@
     (let n (tTupleN t)
     (let retTy (fnSigRet (ecSig ctx))
     (let hdr (icmpEq (tagOf retTy) (tagDataType))
-    (let (cw1 vids)   (emitValueList cw env ctx els n)
+    (let vids   (emitValueList cw env ctx els n)
     ; type_tag from the parent DataType name. retTy is a Type value → its np/nl are FIELDS, which
     ; under A4-done-right sit at payload slots 0,1 (the :7309 hand-shift site).
     (let ttag (if hdr (vtTypeTag (ecVt ctx)
@@ -2297,14 +2296,14 @@
     ; (ctor_id in header, only fields in payload). Raw tuple = n*8 (unchanged).
     (let payN (if (icmpEq (emitLayout) (layoutA4)) (isub n 1) n)
     (let allocBytes (if hdr (iadd 16 (imul payN 8)) (imul n 8))
-    (let (cw2 sizeV)  (cwiIconst cw1 allocBytes)
+    (let sizeV  (cwiIconst cw allocBytes)
     (let mallSig (let me (fnFind (programFns (ecProg ctx))
                                     (addrOf clMallocName) 6)
                     (fnEntrySig me))
-    (let (cw3 argSize) (cwiCoerceFromI64 cw2 sizeV (pTy (listGet (fnSigParams mallSig) 0)))
+    (let argSize (cwiCoerceFromI64 cw sizeV (pTy (listGet (fnSigParams mallSig) 0)))
     (let mallIdx (namerefFind (ecFns ctx) (addrOf clMallocName) 6)
-    (let (cw4 rawPtr) (cwFreshV cw3)
-    (let cw5 (cwCstr (cwInd cw4) (addrOf clVeeName))
+    (let rawPtr (cwFreshV cw)
+    (let cw5 (cwCstr (cwInd cw) (addrOf clVeeName))
     (let cw6 (cwDec cw5 rawPtr)
     (let cw7 (cwCstr cw6 (addrOf clEqSp))
     (let cw8 (cwCstr cw7 (addrOf clCallSp))
@@ -2313,8 +2312,8 @@
     (let cwa (cwByte cw9 10)
       (if hdr
           (emitHeaderStores cwa rawPtr vids n ttag (imul payN 8))
-          (let cwb (emitTupleStores cwa rawPtr vids n 0)
-            (tuple cwb rawPtr))))))))))))))))))))))))
+          (let _ (emitTupleStores cwa rawPtr vids n 0)
+            rawPtr)))))))))))))))))))))))
 
 
 (defn emitValueList ((cw i64) (env i64) (ctx i64) (els i64) (n i64)) i64
@@ -2324,11 +2323,11 @@
 
 (defn emitValueListGo ((cw i64) (env i64) (ctx i64) (els i64) (n i64) (i i64) (buf i64)) i64
   (if (icmpEq i n)
-      (tuple cw buf)
+      buf
       (let e (loadI64 (iadd els (imul i 8)))
-        (let (cw1 v) (emitValue cw env ctx e)
+        (let v (emitValue cw env ctx e)
           (let _ (storeI64 v (iadd buf (imul i 8)))
-            (emitValueListGo cw1 env ctx els n (iadd i 1) buf))))))
+            (emitValueListGo cw env ctx els n (iadd i 1) buf))))))
 
 
 (defn emitTupleStores ((cw i64) (rawPtr i64) (vids i64) (n i64) (i i64)) i64
@@ -2342,9 +2341,9 @@
 ; R2 (A4): store a u32 header constant `k` at byte offset `off` from rawPtr.
 ; iconst.i64 → ireduce.i32 → store.i32 (Cranelift store.i32 needs an i32 operand).
 (defn emitU32HdrStore ((cw i64) (rawPtr i64) (off i64) (k i64)) i64
-  (let (cw1 vk) (cwiIconst cw k)
-    (let (cw2 vk32) (cwiIreduce cw1 (addrOf clI32Name) vk)
-      (cwiStoreOff cw2 (addrOf clStoreI32Sp) vk32 rawPtr off))))
+  (let vk (cwiIconst cw k)
+    (let vk32 (cwiIreduce cw (addrOf clI32Name) vk)
+      (cwiStoreOff cw (addrOf clStoreI32Sp) vk32 rawPtr off))))
 
 
 ; R2 (A4): store i64 payload values from vids[start..n) at base+baseOff+(j)*8.
@@ -2369,27 +2368,27 @@
         (let cwBody (if (icmpEq (emitLayout) (layoutA4))
                         ; A4: ctor_id u32 @ byte 12, fields vids[1..) @ base+16
                         (let cwC (let v0 (loadI64 vids)
-                                   (let (cwc0 v032) (cwiIreduce cwS (addrOf clI32Name) v0)
-                                     (cwiStoreOff cwc0 (addrOf clStoreI32Sp) v032 rawPtr 12)))
+                                   (let v032 (cwiIreduce cwS (addrOf clI32Name) v0)
+                                     (cwiStoreOff cwS (addrOf clStoreI32Sp) v032 rawPtr 12)))
                           (emitPayloadStores cwC rawPtr vids 1 n 16 0))
                         ; A5: full payload vids[0..) @ base+16 (tag at slot 0)
                         (emitPayloadStores cwS rawPtr vids 0 n 16 0))
-          (let (cw4 v16) (cwiIconst cwBody 16)
-            (cwiBinop cw4 (addrOf clIaddSp) rawPtr v16)))))))
+          (let v16 (cwiIconst cwBody 16)
+            (cwiBinop cwBody (addrOf clIaddSp) rawPtr v16)))))))
 
 
 (defn emitAddrof ((cw i64) (ctx i64) (t Term)) i64
   (let np (tAddrOfNp t)
     (let nl (tAddrOfNl t)
     (let gvIdx (namerefFind (ecData ctx) np nl)
-    (let (cw1 r) (cwFreshV cw)
-    (let cw2 (cwCstr (cwInd cw1) (addrOf clVeeName))
+    (let r (cwFreshV cw)
+    (let cw2 (cwCstr (cwInd cw) (addrOf clVeeName))
     (let cw3 (cwDec cw2 r)
     (let cw4 (cwCstr cw3 (addrOf clEqSp))
     (let cw5 (cwCstr cw4 (addrOf clSymbolValSp))
     (let cw6 (cwCstr cw5 (addrOf clGvName))
     (let cw7 (cwDec cw6 gvIdx)
-      (tuple (cwByte cw7 10) r))))))))))))
+      (let _ (cwByte cw7 10) r))))))))))))
 
 
 
@@ -2404,35 +2403,35 @@
 
 
 (defn emitBuiltinStringLen ((cw i64) (env i64) (ctx i64) (args i64)) i64
-  (let (cw1 base) (emitValue cw env ctx (loadI64 args))
-    (cwiLoadOff cw1 (addrOf clLoadI64Sp) base 0)))
+  (let base (emitValue cw env ctx (loadI64 args))
+    (cwiLoadOff cw (addrOf clLoadI64Sp) base 0)))
 
 
 (defn emitBuiltinViewLen ((cw i64) (env i64) (ctx i64) (args i64)) i64
-  (let (cw1 base) (emitValue cw env ctx (loadI64 args))
-    (cwiLoadOff cw1 (addrOf clLoadI64Sp) base 16)))
+  (let base (emitValue cw env ctx (loadI64 args))
+    (cwiLoadOff cw (addrOf clLoadI64Sp) base 16)))
 
 
 (defn emitBuiltinCallArgs ((cw i64) (env i64) (ctx i64) (args i64) (n i64) (i i64) (buf i64)) i64
   (if (icmpEq i n)
-      (tuple cw buf)
-      (let (cw1 v) (emitValue cw env ctx (loadI64 (iadd args (imul i 8))))
+      buf
+      (let v (emitValue cw env ctx (loadI64 (iadd args (imul i 8))))
         (let _ (storeI64 v (iadd buf (imul i 8)))
-          (emitBuiltinCallArgs cw1 env ctx args n (iadd i 1) buf)))))
+          (emitBuiltinCallArgs cw env ctx args n (iadd i 1) buf)))))
 
 
 (defn emitBuiltinStrCall ((cw i64) (env i64) (ctx i64) (helperP i64) (helperL i64)
                             (args i64) (n i64)) i64
   (let buf (malloc (imul n 8))
-    (let (cw1 vids) (emitBuiltinCallArgs cw env ctx args n 0 buf)
+    (let vids (emitBuiltinCallArgs cw env ctx args n 0 buf)
       (let fnIdx (namerefFind (ecFns ctx) helperP helperL)
-        (let (cw2 r) (cwFreshV cw1)
-          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+        (let r (cwFreshV cw)
+          (let cw3 (cwCstr (cwInd cw) (addrOf clVeeName))
           (let cw4 (cwDec cw3 r)
           (let cw5 (cwCstr cw4 (addrOf clEqSp))
           (let cw6 (cwCstr cw5 (addrOf clCallSp))
           (let cw7 (cwWriteCallTail cw6 fnIdx vids n)
-            (tuple (cwByte cw7 10) r)))))))))))
+            (let _ (cwByte cw7 10) r)))))))))))
 
 
 ; Match `(iand (loadI8 p) 255)` and `(iand 255 (loadI8 p))` and return the
@@ -2467,8 +2466,8 @@
 
 
 (defn emitMaskedByteLoad ((cw i64) (env i64) (ctx i64) (baseTerm i64)) i64
-  (let (cw1 base) (emitValue cw env ctx baseTerm)
-    (cwiLoadOff cw1 (addrOf clUload8Sp) base 0)))
+  (let base (emitValue cw env ctx baseTerm)
+    (cwiLoadOff cw (addrOf clUload8Sp) base 0)))
 
 
 (bytes rangeCheckUleName "ule\0")
@@ -2545,12 +2544,12 @@
 ; existing 0/1 i64 boolean contract is preserved. The operand is a TVar, so
 ; evaluation order cannot change a side effect.
 (defn emitRangeCheck ((cw i64) (env i64) (ctx i64) (info i64)) i64
-  (let (cw1 xv) (emitTVarValue cw env ctx (getField info 0) (getField info 1))
-    (let (cw2 av) (cwiIconst cw1 (getField info 2))
-      (let (cw3 dv) (cwiBinop cw2 (addrOf clIsubSp) xv av)
-        (let (cw4 kv) (cwiIconst cw3 (isub (getField info 3) (getField info 2)))
-          (let (cw5 raw) (cwiIcmp cw4 (addrOf rangeCheckUleName) dv kv)
-            (cwiSextend cw5 raw)))))))
+  (let xv (emitTVarValue cw env ctx (getField info 0) (getField info 1))
+    (let av (cwiIconst cw (getField info 2))
+      (let dv (cwiBinop cw (addrOf clIsubSp) xv av)
+        (let kv (cwiIconst cw (isub (getField info 3) (getField info 2)))
+          (let raw (cwiIcmp cw (addrOf rangeCheckUleName) dv kv)
+            (cwiSextend cw raw)))))))
 
 
 (defn emitBuiltinDispatch ((cw i64) (env i64) (ctx i64) (np i64) (nl i64) (args i64) (n i64)) i64
@@ -2612,54 +2611,54 @@
               (emitBuiltinStrCall cw env ctx (addrOf u8FormatIntName) 14 args n)
               (if (sliceEqCstr np nl (addrOf biFormatScalar))
               (emitBuiltinStrCall cw env ctx (addrOf u8FormatScalarName) 17 args n)
-              (tuple (cwcTrap cw) 0))))))))))))))))))))))))))))))))
+              (let _ (cwcTrap cw) 0))))))))))))))))))))))))))))))))
 
 
 (defn emitBuiltinBinary ((cw i64) (env i64) (ctx i64) (opCstr i64) (args i64)) i64
-  (let (cw1 va) (emitValue cw env ctx (loadI64 args))
-    (let (cw2 vb) (emitValue cw1 env ctx (loadI64 (iadd args 8)))
-      (cwiBinop cw2 opCstr va vb))))
+  (let va (emitValue cw env ctx (loadI64 args))
+    (let vb (emitValue cw env ctx (loadI64 (iadd args 8)))
+      (cwiBinop cw opCstr va vb))))
 
 
 (defn emitBuiltinIneg ((cw i64) (env i64) (ctx i64) (args i64)) i64
-  (let (cw1 va) (emitValue cw env ctx (loadI64 args))
-    (cwiUnop cw1 (addrOf clInegSp) va)))
+  (let va (emitValue cw env ctx (loadI64 args))
+    (cwiUnop cw (addrOf clInegSp) va)))
 
 
 ; "vRaw = icmp <pred> a, b" then "vR = sextend.i64 vRaw".
 (defn emitBuiltinIcmp ((cw i64) (env i64) (ctx i64) (predCstr i64) (args i64)) i64
-  (let (cw1 va)  (emitValue cw env ctx (loadI64 args))
-    (let (cw2 vb)  (emitValue cw1 env ctx (loadI64 (iadd args 8)))
-    (let (cw3 raw) (cwiIcmp cw2 predCstr va vb)
-      (cwiSextend cw3 raw)))))
+  (let va  (emitValue cw env ctx (loadI64 args))
+    (let vb  (emitValue cw env ctx (loadI64 (iadd args 8)))
+    (let raw (cwiIcmp cw predCstr va vb)
+      (cwiSextend cw raw)))))
 
 
 ; lk: 1=i8, 2=i32, 3=i64, 4=ptr.
 (defn emitBuiltinLoad ((cw i64) (env i64) (ctx i64) (lk i64) (args i64)) i64
-  (let (cw1 va) (emitValue cw env ctx (loadI64 args))
+  (let va (emitValue cw env ctx (loadI64 args))
     ; i64/ptr lower the same way (a single load.i64 with no sextend);
     ; narrow widths sextend after the load.
     (switch lk
-      ((1 (let (cw2 raw) (cwiLoadOff cw1 (addrOf clLoadI8Sp) va 0)
-            (cwiSextend cw2 raw)))
-       (2 (let (cw2 raw) (cwiLoadOff cw1 (addrOf clLoadI32Sp) va 0)
-            (cwiSextend cw2 raw))))
-      (cwiLoadOff cw1 (addrOf clLoadI64Sp) va 0))))
+      ((1 (let raw (cwiLoadOff cw (addrOf clLoadI8Sp) va 0)
+            (cwiSextend cw raw)))
+       (2 (let raw (cwiLoadOff cw (addrOf clLoadI32Sp) va 0)
+            (cwiSextend cw raw))))
+      (cwiLoadOff cw (addrOf clLoadI64Sp) va 0))))
 
 
 (defn emitBuiltinStore ((cw i64) (env i64) (ctx i64) (sk i64) (args i64)) i64
-  (let (cw1 vraw) (emitValue cw env ctx (loadI64 args))
-    (let (cw2 vptr) (emitValue cw1 env ctx (loadI64 (iadd args 8)))
+  (let vraw (emitValue cw env ctx (loadI64 args))
+    (let vptr (emitValue cw env ctx (loadI64 (iadd args 8)))
     ; For narrow stores, ireduce the value first; i64/ptr keep the raw vid.
-    (let (cw3 vval) (switch sk
-                      ((1 (cwiIreduce cw2 (addrOf clI8Name) vraw))
-                       (2 (cwiIreduce cw2 (addrOf clI32Name) vraw)))
-                      (tuple cw2 vraw))
+    (let vval (switch sk
+                      ((1 (cwiIreduce cw (addrOf clI8Name) vraw))
+                       (2 (cwiIreduce cw (addrOf clI32Name) vraw)))
+                      vraw)
     (let widthCstr (switch sk
                       ((1 (addrOf clStoreI8Sp))
                        (2 (addrOf clStoreI32Sp)))
                       (addrOf clStoreI64Sp))
-    (let cw4 (cwiStoreOff cw3 widthCstr vval vptr 0)
+    (let cw4 (cwiStoreOff cw widthCstr vval vptr 0)
     ; Store yields no value at the Cranelift level, but emit-value's
     ; contract is to return a vid; we synthesize an iconst.i64 0 to
     ; match T0's emit.dart behavior.
@@ -2731,8 +2730,8 @@
 
 
 (defn emitTailLet ((cw i64) (env i64) (ctx i64) (t Term)) i64
-  (let (cw1 v) (emitValue cw env ctx (tLetVal t))
-    (emitTail cw1
+  (let v (emitValue cw env ctx (tLetVal t))
+    (emitTail cw
                (eenvExtend env (tLetNp t) (tLetNl t) v)
                (feenvExtendLet ctx t)
                (tLetBody t))))
@@ -2740,13 +2739,13 @@
 
 (defn emitTailIf ((cw i64) (env i64) (ctx i64) (t Term)) i64
   (if (icmpNe (emitTrapChainNext t) 0)
-      (let (cw0 bTrap) (cwFreshB cw)
-        (let (cw1 bBody) (cwFreshB cw0)
-          (emitTailTrapChain cw1 env ctx t (tIfTh t) bTrap bBody)))
-      (let (cw1 vc)    (emitValue cw env ctx (tIfCond t))
-        (let (cw2 bThen) (cwFreshB cw1)
-        (let (cw3 bElse) (cwFreshB cw2)
-        (let cw4 (cwcBrif cw3 vc bThen bElse)
+      (let bTrap (cwFreshB cw)
+        (let bBody (cwFreshB cw)
+          (emitTailTrapChain cw env ctx t (tIfTh t) bTrap bBody)))
+      (let vc    (emitValue cw env ctx (tIfCond t))
+        (let bThen (cwFreshB cw)
+        (let bElse (cwFreshB cw)
+        (let cw4 (cwcBrif cw vc bThen bElse)
         (let cw5 (cwcBlockHeader cw4 bThen)
         (let cw6 (emitTail cw5 env ctx (tIfTh t))
         (let cw7 (cwcBlockHeader cw6 bElse)
@@ -2758,10 +2757,10 @@
     (let cases (tSwitchCases t)
     (let n     (tSwitchN t)
     (let def   (tSwitchDef t)
-    (let (cw1 vs)   (emitValue cw env ctx scr)
-    (let (cw2 cbs)  (allocBlocks cw1 n)
-    (let (cw3 defB) (cwFreshB cw2)
-    (let cw4 (emitSwitchChain cw3 vs cases n 0 cbs defB)
+    (let vs   (emitValue cw env ctx scr)
+    (let cbs  (allocBlocks cw n)
+    (let defB (cwFreshB cw)
+    (let cw4 (emitSwitchChain cw vs cases n 0 cbs defB)
     (let cw5 (emitSwitchCasesTail cw4 env ctx cases n 0 cbs)
     (let cw6 (cwcBlockHeader cw5 defB)
       (emitTail cw6 env ctx def))))))))))))
@@ -2791,11 +2790,11 @@
 
 (defn emitSelfJumpArgsGo ((cw i64) (env i64) (ctx i64) (args i64) (n i64) (i i64) (buf i64)) i64
   (if (icmpEq i n)
-      (tuple cw buf)
+      buf
       (let a (loadI64 (iadd args (imul i 8)))
-        (let (cw1 v) (emitValue cw env ctx a)
+        (let v (emitValue cw env ctx a)
           (let _ (storeI64 v (iadd buf (imul i 8)))
-            (emitSelfJumpArgsGo cw1 env ctx args n (iadd i 1) buf))))))
+            (emitSelfJumpArgsGo cw env ctx args n (iadd i 1) buf))))))
 
 
 ; "    jump blockL(v0, v1, ...)\n" — the loop back-edge carrying new args.
@@ -2828,13 +2827,13 @@
     (if (iand (icmpNe (ecLoopHdr ctx) -1)
               (sliceEq np nl (ecEnclNp ctx) (ecEnclNl ctx)))
         ; Self-tail-call → loop back-edge.
-        (let (cw1 vids) (emitSelfJumpArgs cw env ctx args n)
-          (cwWriteSelfJump cw1 (ecLoopHdr ctx) vids n))
+        (let vids (emitSelfJumpArgs cw env ctx args n)
+          (cwWriteSelfJump cw (ecLoopHdr ctx) vids n))
         ; Non-self (or non-converted) → return_call as T21.
         (let csig (let entry (fnFind (programFns (ecProg ctx)) np nl) (fnEntrySig entry))
-        (let (cw1 vids) (emitCallArgs cw env ctx csig args n)
+        (let vids (emitCallArgs cw env ctx csig args n)
         (let fnIdx (namerefFind (ecFns ctx) np nl)
-        (let cw2 (cwCstr (cwInd cw1) (addrOf clReturnCallSp))
+        (let cw2 (cwCstr (cwInd cw) (addrOf clReturnCallSp))
         (let cw3 (cwWriteCallTail cw2 fnIdx vids n)
           (cwByte cw3 10))))))))))))
 
@@ -2849,17 +2848,17 @@
   (let np (tCallNp t)
     (let nl (tCallNl t)
     (let csig (let entry (fnFind (programFns (ecProg ctx)) np nl) (fnEntrySig entry))
-    (let (cw1 v) (emitCallValue cw env ctx t)
+    (let v (emitCallValue cw env ctx t)
     (if (icmpEq (typeToEmitTag (fnSigRet csig)) (tagNoreturn))
-        (cwcTrap cw1)
-        (emitReturnCoerced cw1 v (ecSig ctx))))))))
+        (cwcTrap cw)
+        (emitReturnCoerced cw v (ecSig ctx))))))))
 
 
 ; Leaf shape (litint, var, tuple, get-field, addr-of, builtin,
 ; fn-ref) in tail position: emit as a value then return.
 (defn emitTailLeaf ((cw i64) (env i64) (ctx i64) (t Term)) i64
-  (let (cw1 v) (emitValue cw env ctx t)
-    (emitReturnCoerced cw1 v (ecSig ctx))))
+  (let v (emitValue cw env ctx t)
+    (emitReturnCoerced cw v (ecSig ctx))))
 
 
 ; --- T11: indirect-call emit helpers --------------------------------------
@@ -2879,14 +2878,14 @@
 ; fnRefs by the TLambda arm of collectRefs.
 (defn emitFnRefByName ((cw i64) (ctx i64) (np i64) (nl i64)) i64
   (let fnIdx (namerefFind (ecFns ctx) np nl)
-    (let (cw1 r) (cwFreshV cw)
-    (let cw2 (cwCstr (cwInd cw1) (addrOf clVeeName))
+    (let r (cwFreshV cw)
+    (let cw2 (cwCstr (cwInd cw) (addrOf clVeeName))
     (let cw3 (cwDec cw2 r)
     (let cw4 (cwCstr cw3 (addrOf clEqSp))
     (let cw5 (cwCstr cw4 (addrOf clFuncAddrSp))
     (let cw6 (cwCstr cw5 (addrOf clFnName))
     (let cw7 (cwDec cw6 fnIdx)
-      (tuple (cwByte cw7 10) r))))))))))
+      (let _ (cwByte cw7 10) r))))))))))
 
 
 ; T13 R1 + T15: every FnType-typed value is a closure-record
@@ -2921,18 +2920,18 @@
 ; user types). size = payload bytes = (1 + nCaps)*8.
 (defn emitClosurePtr ((cw i64) (ctx i64) (vFnPtr i64) (capVids i64) (nCaps i64)) i64
   (let allocBytes (iadd 16 (imul (iadd 1 nCaps) 8))
-    (let (cw1 sizeV) (cwiIconst cw allocBytes)
+    (let sizeV (cwiIconst cw allocBytes)
       (let mallSig (let me (fnFind (programFns (ecProg ctx))
                                       (addrOf clMallocName) 6)
                       (fnEntrySig me))
-        (let (cw2 argSize) (cwiCoerceFromI64 cw1 sizeV
+        (let argSize (cwiCoerceFromI64 cw sizeV
                                                  (pTy (listGet
                                                         (fnSigParams mallSig)
                                                         0)))
           (let mallIdx (namerefFind (ecFns ctx)
                                        (addrOf clMallocName) 6)
-            (let (cw3 rawPtr) (cwFreshV cw2)
-              (let cw4 (cwCstr (cwInd cw3) (addrOf clVeeName))
+            (let rawPtr (cwFreshV cw)
+              (let cw4 (cwCstr (cwInd cw) (addrOf clVeeName))
               (let cw5 (cwDec cw4 rawPtr)
               (let cw6 (cwCstr cw5 (addrOf clEqSp))
               (let cw7 (cwCstr cw6 (addrOf clCallSp))
@@ -2951,8 +2950,8 @@
               (let cwB (emitClosureCaptureStores cwA rawPtr
                                                     capVids nCaps 0)
               ; payload pointer = base+16
-              (let (cwC v16) (cwiIconst cwB 16)
-                (cwiBinop cwC (addrOf clIaddSp) rawPtr v16)))))))))))))))))))))
+              (let v16 (cwiIconst cwB 16)
+                (cwiBinop cwB (addrOf clIaddSp) rawPtr v16)))))))))))))))))))))
 
 
 ; R2 (A4): the CLOSURE type_tag (Fungal reserves a CLOSURE_TYPE_TAG in the builtin 1-99 range).
@@ -2976,8 +2975,8 @@
 ; captures (TFnRef can't capture; if it could it would be a
 ; TLambda).
 (defn emitFnRef ((cw i64) (ctx i64) (t Term)) i64
-  (let (cw1 vFnPtr) (emitFnRefByName cw ctx (tFnRefNp t) (tFnRefNl t))
-    (emitClosurePtr cw1 ctx vFnPtr 0 0)))
+  (let vFnPtr (emitFnRefByName cw ctx (tFnRefNp t) (tFnRefNl t))
+    (emitClosurePtr cw ctx vFnPtr 0 0)))
 
 
 ; T13 R1: TLambda value-position emit. The lambda has been
@@ -2992,10 +2991,10 @@
     (let lnl (tLambdaNl t)
       (let captures (tLambdaCaptures t)
         (let nCaps (listLen captures)
-          (let (cw1 vFnPtr) (emitFnRefByName cw ctx lnp lnl)
-            (let (cw2 capVids) (emitCaptureValueList cw1 env ctx
+          (let vFnPtr (emitFnRefByName cw ctx lnp lnl)
+            (let capVids (emitCaptureValueList cw env ctx
                                                        captures nCaps)
-              (emitClosurePtr cw2 ctx vFnPtr capVids nCaps))))))))
+              (emitClosurePtr cw ctx vFnPtr capVids nCaps))))))))
 
 
 ; Emit the captured-value vids in captures-list order. Each
@@ -3009,7 +3008,7 @@
 (defn emitCaptureValueListGo ((cw i64) (env i64) (ctx i64) (captures i64)
                                  (n i64) (i i64) (buf i64)) i64
   (if (icmpEq i n)
-      (tuple cw buf)
+      buf
       (let cap (listGet captures i)
         (let v (eenvLookup env (pNp cap) (pNl cap))
           (let _ (storeI64 v (iadd buf (imul i 8)))
@@ -3101,35 +3100,35 @@
     (let args (tCallIndirectArgs t)
     (let n (tCallIndirectN t)
     (let (csig sigIdx) (recoverIndirectCallSig ctx callee)
-    (let (cw0 vCallee) (emitValue cw env ctx callee)
-    (let (cw1 vids) (emitCallArgs cw0 env ctx csig args n)
+    (let vCallee (emitValue cw env ctx callee)
+    (let vids (emitCallArgs cw env ctx csig args n)
     ; T13: extract slot 0 (function pointer) from the closure
     ; record; prepend the closure pointer to the user args.
-    (let (cwL vFnPtr) (cwiLoadOff cw1 (addrOf clLoadI64Sp) vCallee 0)
+    (let vFnPtr (cwiLoadOff cw (addrOf clLoadI64Sp) vCallee 0)
     (let vidsWithClosure (prependVidToList vCallee vids n)
     (let nWithClosure (iadd n 1)
     (let ret (fnSigRet csig)
     (let rt (typeToEmitTag ret)
     (if (icmpEq rt (tagNoreturn))
-        (let cw2 (cwCstr (cwInd cwL) (addrOf clCallIndSp))
+        (let cw2 (cwCstr (cwInd cw) (addrOf clCallIndSp))
           (let cw3 (cwWriteCallIndirectTail cw2 sigIdx vFnPtr
                                               vidsWithClosure
                                               nWithClosure)
-            (tuple (cwByte cw3 10) 0)))
+            (let _ (cwByte cw3 10) 0)))
     (if (iand (icmpNe rt (tagInt)) (icmpNe rt (tagByte)))
         ; i64 / ptr: result is a single fresh vid.
-        (let (cw2 r) (cwFreshV cwL)
-          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+        (let r (cwFreshV cw)
+          (let cw3 (cwCstr (cwInd cw) (addrOf clVeeName))
           (let cw4 (cwDec cw3 r)
           (let cw5 (cwCstr cw4 (addrOf clEqSp))
           (let cw6 (cwCstr cw5 (addrOf clCallIndSp))
           (let cw7 (cwWriteCallIndirectTail cw6 sigIdx vFnPtr
                                                vidsWithClosure
                                                nWithClosure)
-            (tuple (cwByte cw7 10) r)))))))
+            (let _ (cwByte cw7 10) r)))))))
         ; i32 / i8: emit "vRaw = call_indirect ..." then sextend.i64 to vR.
-        (let (cw2 raw) (cwFreshV cwL)
-          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+        (let raw (cwFreshV cw)
+          (let cw3 (cwCstr (cwInd cw) (addrOf clVeeName))
           (let cw4 (cwDec cw3 raw)
           (let cw5 (cwCstr cw4 (addrOf clEqSp))
           (let cw6 (cwCstr cw5 (addrOf clCallIndSp))
@@ -3180,13 +3179,13 @@
 (defn emitReturnCallIndirectShape ((cw i64) (env i64) (ctx i64)
                                      (callee Term) (args i64) (n i64)
                                      (csig FnSig) (sigIdx i64)) i64
-  (let (cw0 vCallee) (emitValue cw env ctx callee)
-    (let (cw1 vids) (emitCallArgs cw0 env ctx csig args n)
+  (let vCallee (emitValue cw env ctx callee)
+    (let vids (emitCallArgs cw env ctx csig args n)
     ; T13 (P2): extract slot 0; prepend closure pointer.
-    (let (cwL vFnPtr) (cwiLoadOff cw1 (addrOf clLoadI64Sp) vCallee 0)
+    (let vFnPtr (cwiLoadOff cw (addrOf clLoadI64Sp) vCallee 0)
     (let vidsWithClosure (prependVidToList vCallee vids n)
     (let nWithClosure (iadd n 1)
-    (let cw2 (cwCstr (cwInd cwL) (addrOf clRetCallIndSp))
+    (let cw2 (cwCstr (cwInd cw) (addrOf clRetCallIndSp))
     (let cw3 (cwWriteCallIndirectTail cw2 sigIdx vFnPtr
                                          vidsWithClosure
                                          nWithClosure)
@@ -3228,10 +3227,10 @@
         ; C2 path: return_call_indirect via shared helper.
         (emitReturnCallIndirectShape cw env ctx callee args n csig sigIdx)
         ; C1 fallback: call-and-return / trap on noreturn.
-        (let (cw1 v) (emitCallIndirectValue cw env ctx t)
+        (let v (emitCallIndirectValue cw env ctx t)
           (if (icmpEq (typeToEmitTag (fnSigRet csig)) (tagNoreturn))
-              (cwcTrap cw1)
-              (emitReturnCoerced cw1 v (ecSig ctx))))))))))))))
+              (cwcTrap cw)
+              (emitReturnCoerced cw v (ecSig ctx))))))))))))))
 
 
 ; T11/T12 introducer / T13 (P2) refinement / T14b (E-2)
@@ -3265,10 +3264,10 @@
     (if (iand (icmpNe rt (tagInt)) (icmpNe rt (tagByte)))
         (cwcReturn cw v)
     (if (icmpEq rt (tagInt))
-        (let (cwR vR) (cwiIreduce cw (addrOf clI32Name) v)
-          (cwcReturn cwR vR))
-        (let (cwR vR) (cwiIreduce cw (addrOf clI8Name) v)
-          (cwcReturn cwR vR))))))))
+        (let vR (cwiIreduce cw (addrOf clI32Name) v)
+          (cwcReturn cw vR))
+        (let vR (cwiIreduce cw (addrOf clI8Name) v)
+          (cwcReturn cw vR))))))))
 
 
 
@@ -3287,28 +3286,21 @@
 ; header. Narrow params get widened to i64 via sextend; the widened vid
 ; is what the body sees in env.
 
-; For a defn body with params P0..PM-1, allocate vid 0..M-1 for the
-; raw block params. Narrow-typed params additionally allocate a
-; widened vid (M, M+1, ...) and bind it in the env. Returns
-; (cw, env, raw-vids, widen-vids-or-minus1) where widen-vids[i] is -1
-; if param i was already i64/ptr.
-(defn allocParamVids ((cw i64) (params i64) (m i64)) i64
-  ; Pass 1: allocate v0..v(M-1) for the raw block params, in order.
-  (let rawBuf (malloc (imul m 8))
-    (let (cw1 _ignored) (allocRawVidsGo cw 0 m rawBuf)
-      ; Pass 2: walk params; for each narrow type allocate a widened vid
-      ; (in order) and bind it in env; for i64/ptr just bind the raw vid.
-      (let widBuf (malloc (imul m 8))
-        (let pBind (bindParamVidsGo cw1 0 m (eenvEmpty) params rawBuf widBuf)
-          (tuple pBind (tuple rawBuf widBuf)))))))
+; For a defn body with params P0..PM-1, fill rawBuf with vids 0..M-1 for
+; the raw block params in order, then allocate widened vids in widBuf (or -1
+; where the param needs no widening) and bind the effective vids in env.
+; Caller owns rawBuf/widBuf allocation; returns env.
+(defn allocParamVids ((cw i64) (params i64) (m i64) (rawBuf i64) (widBuf i64)) i64
+  (let _ (allocRawVidsGo cw 0 m rawBuf)
+    (bindParamVidsGo cw 0 m (eenvEmpty) params rawBuf widBuf)))
 
 
 (defn allocRawVidsGo ((cw i64) (i i64) (m i64) (rawBuf i64)) i64
   (if (icmpEq i m)
-      (tuple cw 0)
-      (let (cw1 rv) (cwFreshV cw)
+      0
+      (let rv (cwFreshV cw)
         (let _ (storeI64 rv (iadd rawBuf (imul i 8)))
-          (allocRawVidsGo cw1 (iadd i 1) m rawBuf)))))
+          (allocRawVidsGo cw (iadd i 1) m rawBuf)))))
 
 
 ; T10b2a: param-type dispatch goes through typeToEmitTag so a
@@ -3317,7 +3309,7 @@
 ; i64 physically, same as Long/Ptr.
 (defn bindParamVidsGo ((cw i64) (i i64) (m i64) (env i64) (params i64) (rawBuf i64) (widBuf i64)) i64
   (if (icmpEq i m)
-      (tuple cw env)
+      env
       (let par (listGet params i)
         (let ty (pTy par)
           (let np (pNp par)
@@ -3329,9 +3321,9 @@
                       (bindParamVidsGo cw (iadd i 1) m
                                           (eenvExtend env np nl rv)
                                           params rawBuf widBuf))
-                    (let (cw1 wv) (cwFreshV cw)
+                    (let wv (cwFreshV cw)
                       (let _ (storeI64 wv (iadd widBuf (imul i 8)))
-                        (bindParamVidsGo cw1 (iadd i 1) m
+                        (bindParamVidsGo cw (iadd i 1) m
                                             (eenvExtend env np nl wv)
                                             params rawBuf widBuf))))))))))))
 
@@ -3348,19 +3340,19 @@
 ; preamble emit, since paramSigs sigref lines have no fnN partner
 ; whose signature would carry param names).
 ;
-; Returns (paramSigs-list, feenv).
+; Mutates the paramSigs list in place; returns the feenv head.
 ; F080: FnType-typed captures also need a sigref declaration and
 ; feenv binding so an indirect call through a captured callable
 ; resolves inside the lifted lambda body.
-(defn collectParamSigs ((params i64) (m i64) (captures i64) (nc i64) (fnRefsLen i64)) i64
-  (let (ps0 fe0) (collectParamSigsGo params 0 m fnRefsLen (listNew 4) (feenvEmpty))
-    (collectParamSigsGo captures 0 nc fnRefsLen ps0 fe0)))
+(defn collectParamSigs ((params i64) (m i64) (captures i64) (nc i64) (fnRefsLen i64) (psAcc i64)) i64
+  (let fe0 (collectParamSigsGo params 0 m fnRefsLen psAcc (feenvEmpty))
+    (collectParamSigsGo captures 0 nc fnRefsLen psAcc fe0)))
 
 
 (defn collectParamSigsGo ((params i64) (i i64) (m i64) (base i64)
                             (psAcc i64) (feenv i64)) i64
   (if (icmpEq i m)
-      (tuple psAcc feenv)
+      feenv
       (let par (listGet params i)
         (let ty (pTy par)
           (if (icmpEq (tagOf ty) (tagFnType))
@@ -3371,11 +3363,11 @@
               ; reads pTy via cwWriteParamTypes.
               (let psigs (fnTypeToParamFnSig ty)
                 (let sigIdx (iadd base (listLen psAcc))
-                  (let psAcc1 (listPush psAcc psigs)
+                  (let _ (listPush psAcc psigs)
                     (let feenv1 (feenvExtend feenv (pNp par) (pNl par)
                                                 sigIdx psigs)
                       (collectParamSigsGo params (iadd i 1) m base
-                                            psAcc1 feenv1)))))
+                                            psAcc feenv1)))))
               (collectParamSigsGo params (iadd i 1) m base psAcc feenv))))))
 
 
@@ -3427,8 +3419,8 @@
 ; fresh block-id so subsequent fresh-b allocations start at block1, to
 ; match T0 which calls freshBlock() for the entry block too.
 (defn cwWriteBlock0 ((cw i64) (params i64) (rawBuf i64) (m i64)) i64
-  (let (cwB _) (cwFreshB cw)
-    (cwWriteBlock0Go cwB params rawBuf m)))
+  (let _ (cwFreshB cw)
+    (cwWriteBlock0Go cw params rawBuf m)))
 
 
 (defn cwWriteBlock0Go ((cw i64) (params i64) (rawBuf i64) (m i64)) i64
@@ -3777,10 +3769,10 @@
 
 ; Evaluate acc0 = entryIndex*C + K once in block0 from the loop entry index.
 (defn k44EmitAcc0 ((cw i64) (entryIdx i64) (c i64) (k i64)) i64
-  (let (cw1 cV) (cwiIconst cw c)
-    (let (cw2 pV) (cwiBinop cw1 (addrOf clImulSp) entryIdx cV)
-      (let (cw3 kV) (cwiIconst cw2 k)
-        (cwiBinop cw3 (addrOf clIaddSp) pV kV)))))
+  (let cV (cwiIconst cw c)
+    (let pV (cwiBinop cw (addrOf clImulSp) entryIdx cV)
+      (let kV (cwiIconst cw k)
+        (cwiBinop cw (addrOf clIaddSp) pV kV)))))
 
 ; Initial jump blockL(w0, ..., wm-1, acc0) with the extra accumulator arg.
 (defn k44WriteFillInitialJump ((cw i64) (hdr i64) (rawBuf i64) (widBuf i64) (m i64) (acc i64)) i64
@@ -3863,15 +3855,15 @@
           (k44WriteLaneList (cwDec cw1 v) c baseOff (iadd i 1))))))
 
 (defn k44EmitVecLanes ((cw i64) (c i64) (baseOff i64)) i64
-  (let (cw0 r) (cwFreshV cw)
-    (let cw1 (cwInd cw0)
+  (let r (cwFreshV cw)
+    (let cw1 (cwInd cw)
       (let cw2 (cwVid cw1 r)
         (let cw3 (cwCstr cw2 (addrOf clEqSp))
           (let cw4 (cwCstr cw3 (addrOf k44ClVconstLanesOpen))
             (let cw5 (k44WriteLaneList cw4 c baseOff 0)
               (let cw6 (cwByte cw5 93)
                 (let cw7 (cwByte cw6 10)
-                  (tuple cw7 r))))))))))
+                  r)))))))))
 
 (defn k44WriteBroadcastList ((cw i64) (b i64) (i i64)) i64
   (if (icmpEq i 16)
@@ -3880,15 +3872,15 @@
         (k44WriteBroadcastList (cwDec cw1 b) b (iadd i 1)))))
 
 (defn k44EmitVecBroadcast ((cw i64) (b i64)) i64
-  (let (cw0 r) (cwFreshV cw)
-    (let cw1 (cwInd cw0)
+  (let r (cwFreshV cw)
+    (let cw1 (cwInd cw)
       (let cw2 (cwVid cw1 r)
         (let cw3 (cwCstr cw2 (addrOf clEqSp))
           (let cw4 (cwCstr cw3 (addrOf k44ClVconstLanesOpen))
             (let cw5 (k44WriteBroadcastList cw4 b 0)
               (let cw6 (cwByte cw5 93)
                 (let cw7 (cwByte cw6 10)
-                  (tuple cw7 r))))))))))
+                  r)))))))))
 
 (defn k44WriteParam ((cw i64) (v i64) (tyCstr i64) (first i64)) i64
   (let cw1 (if (icmpEq first 1) cw (cwCstr cw (addrOf clCommaSp)))
@@ -3956,11 +3948,11 @@
   (let idx (getField info 0)
     (let c (getField info 1)
       (let k (getField info 2)
-        (let (cwL hdr) (cwFreshB cwe)
-          (let (cwL2 pBuf) (allocLoopVids cwL (iadd m 1))
+        (let hdr (cwFreshB cwe)
+          (let pBuf (allocLoopVids cwe (iadd m 1))
             (let entryIdx (loopEffVid rawBuf widBuf idx)
-              (let (cwL3 acc0) (k44EmitAcc0 cwL2 entryIdx c k)
-                (let cwL4 (k44WriteFillInitialJump cwL3 hdr rawBuf widBuf m acc0)
+              (let acc0 (k44EmitAcc0 cwe entryIdx c k)
+                (let cwL4 (k44WriteFillInitialJump cwe hdr rawBuf widBuf m acc0)
                   (let cwL5 (cwWriteLoopHeader cwL4 hdr pBuf (iadd m 1))
                     (let env0 (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
                       (let accVid (loadI64 (iadd pBuf (imul m 8)))
@@ -3973,59 +3965,59 @@
   (let idx (getField info 0)
     (let c (getField info 1)
       (let k (getField info 2)
-        (let (cwB0 vecInitB) (cwFreshB cwe)
-          (let (cwB1 vecHdrB) (cwFreshB cwB0)
-            (let (cwB2 vecBodyB) (cwFreshB cwB1)
-              (let (cwB3 vecExitB) (cwFreshB cwB2)
-                (let (cwB4 scalarEntryB) (cwFreshB cwB3)
-                  (let (cwB5 scalarHdrB) (cwFreshB cwB4)
-                    (let (cwP pBuf) (allocLoopVids cwB5 (iadd m 1))
-                      (let (cwV0 vhBuf) (cwFreshV cwP)
-                        (let (cwV1 vhN) (cwFreshV cwV0)
-                          (let (cwV2 vhI) (cwFreshV cwV1)
-                            (let (cwV3 vhP0) (cwFreshV cwV2)
-                              (let (cwV4 vhP1) (cwFreshV cwV3)
+        (let vecInitB (cwFreshB cwe)
+          (let vecHdrB (cwFreshB cwe)
+            (let vecBodyB (cwFreshB cwe)
+              (let vecExitB (cwFreshB cwe)
+                (let scalarEntryB (cwFreshB cwe)
+                  (let scalarHdrB (cwFreshB cwe)
+                    (let pBuf (allocLoopVids cwe (iadd m 1))
+                      (let vhBuf (cwFreshV cwe)
+                        (let vhN (cwFreshV cwe)
+                          (let vhI (cwFreshV cwe)
+                            (let vhP0 (cwFreshV cwe)
+                              (let vhP1 (cwFreshV cwe)
                                 (let bufVid (loopEffVid rawBuf widBuf 0)
                                   (let nVid (loopEffVid rawBuf widBuf 1)
                                     (let entryIdx (loopEffVid rawBuf widBuf idx)
-                                      (let (cw1 acc0) (k44EmitAcc0 cwV4 entryIdx c k)
-                                        (let (cw2 zeroV) (cwiIconst cw1 0)
-                                          (let (cw3 cmpI) (cwiIcmp cw2 (addrOf clCmpSge) entryIdx zeroV)
-                                            (let (cw4 cmpN) (cwiIcmp cw3 (addrOf clCmpSge) nVid zeroV)
-                                              (let (cw5 rem0) (cwiBinop cw4 (addrOf clIsubSp) nVid entryIdx)
-                                                (let (cw6 c32V) (cwiIconst cw5 32)
-                                                  (let (cw7 cmpR) (cwiIcmp cw6 (addrOf clCmpSge) rem0 c32V)
-                                                    (let (cw8 and1) (cwiBinop cw7 (addrOf clBandSp) cmpI cmpN)
-                                                      (let (cw9 and2) (cwiBinop cw8 (addrOf clBandSp) and1 cmpR)
-                                                        (let (cw10 cond) (cwiSextend cw9 and2)
-                                                          (let cw11 (cwcBrif cw10 cond vecInitB scalarEntryB)
+                                      (let acc0 (k44EmitAcc0 cwe entryIdx c k)
+                                        (let zeroV (cwiIconst cwe 0)
+                                          (let cmpI (cwiIcmp cwe (addrOf clCmpSge) entryIdx zeroV)
+                                            (let cmpN (cwiIcmp cwe (addrOf clCmpSge) nVid zeroV)
+                                              (let rem0 (cwiBinop cwe (addrOf clIsubSp) nVid entryIdx)
+                                                (let c32V (cwiIconst cwe 32)
+                                                  (let cmpR (cwiIcmp cwe (addrOf clCmpSge) rem0 c32V)
+                                                    (let and1 (cwiBinop cwe (addrOf clBandSp) cmpI cmpN)
+                                                      (let and2 (cwiBinop cwe (addrOf clBandSp) and1 cmpR)
+                                                        (let cond (cwiSextend cwe and2)
+                                                          (let cw11 (cwcBrif cwe cond vecInitB scalarEntryB)
                                                             (let cw12 (cwcBlockHeader cw11 vecInitB)
-                                                              (let (cw13 low8) (cwiIreduce cw12 (addrOf clI8Name) acc0)
-                                                                (let (cw14 spl) (cwiUnop cw13 (addrOf k44ClSplatI8x16Sp) low8)
-                                                                  (let (cw15 baseV) (k44EmitVecLanes cw14 c 0)
-                                                                    (let (cw16 p0init) (cwiBinop cw15 (addrOf k44ClIaddI8x16Sp) spl baseV)
-                                                                      (let (cw17 c80V) (k44EmitVecBroadcast cw16 (iand (imul 16 c) 255))
-                                                                        (let (cw18 p1init) (cwiBinop cw17 (addrOf k44ClIaddI8x16Sp) p0init c80V)
-                                                                          (let (cw19 c160V) (k44EmitVecBroadcast cw18 (iand (imul 32 c) 255))
-                                                                            (let (cw20 c16V) (cwiIconst cw19 16)
-                                                                              (let cw21 (k44WriteJump5 cw20 vecHdrB bufVid nVid entryIdx p0init p1init)
+                                                              (let low8 (cwiIreduce cw12 (addrOf clI8Name) acc0)
+                                                                (let spl (cwiUnop cw12 (addrOf k44ClSplatI8x16Sp) low8)
+                                                                  (let baseV (k44EmitVecLanes cw12 c 0)
+                                                                    (let p0init (cwiBinop cw12 (addrOf k44ClIaddI8x16Sp) spl baseV)
+                                                                      (let c80V (k44EmitVecBroadcast cw12 (iand (imul 16 c) 255))
+                                                                        (let p1init (cwiBinop cw12 (addrOf k44ClIaddI8x16Sp) p0init c80V)
+                                                                          (let c160V (k44EmitVecBroadcast cw12 (iand (imul 32 c) 255))
+                                                                            (let c16V (cwiIconst cw12 16)
+                                                                              (let cw21 (k44WriteJump5 cw12 vecHdrB bufVid nVid entryIdx p0init p1init)
                                                                                 (let cw22 (k44WriteVecHeader cw21 vecHdrB vhBuf vhN vhI vhP0 vhP1)
-                                                                                  (let (cw23 remH) (cwiBinop cw22 (addrOf clIsubSp) vhN vhI)
-                                                                                    (let (cw24 cmpVH) (cwiIcmp cw23 (addrOf clCmpSge) remH c32V)
-                                                                                      (let (cw25 condVH) (cwiSextend cw24 cmpVH)
-                                                                                        (let cw26 (cwcBrif cw25 condVH vecBodyB vecExitB)
+                                                                                  (let remH (cwiBinop cw22 (addrOf clIsubSp) vhN vhI)
+                                                                                    (let cmpVH (cwiIcmp cw22 (addrOf clCmpSge) remH c32V)
+                                                                                      (let condVH (cwiSextend cw22 cmpVH)
+                                                                                        (let cw26 (cwcBrif cw22 condVH vecBodyB vecExitB)
                                                                                           (let cw27 (cwcBlockHeader cw26 vecBodyB)
-                                                                                            (let (cw28 addr0) (cwiBinop cw27 (addrOf clIaddSp) vhBuf vhI)
-                                                                                              (let cw29 (cwiStoreOff cw28 (addrOf k44ClStoreI8x16Sp) vhP0 addr0 0)
-                                                                                                (let (cw30 addr1) (cwiBinop cw29 (addrOf clIaddSp) addr0 c16V)
-                                                                                                  (let cw31 (cwiStoreOff cw30 (addrOf k44ClStoreI8x16Sp) vhP1 addr1 0)
-                                                                                                    (let (cw32 iNext) (cwiBinop cw31 (addrOf clIaddSp) vhI c32V)
-                                                                                                      (let (cw33 p0Next) (cwiBinop cw32 (addrOf k44ClIaddI8x16Sp) vhP0 c160V)
-                                                                                                        (let (cw34 p1Next) (cwiBinop cw33 (addrOf k44ClIaddI8x16Sp) vhP1 c160V)
-                                                                                                          (let cw35 (k44WriteJump5 cw34 vecHdrB vhBuf vhN iNext p0Next p1Next)
+                                                                                            (let addr0 (cwiBinop cw27 (addrOf clIaddSp) vhBuf vhI)
+                                                                                              (let cw29 (cwiStoreOff cw27 (addrOf k44ClStoreI8x16Sp) vhP0 addr0 0)
+                                                                                                (let addr1 (cwiBinop cw29 (addrOf clIaddSp) addr0 c16V)
+                                                                                                  (let cw31 (cwiStoreOff cw29 (addrOf k44ClStoreI8x16Sp) vhP1 addr1 0)
+                                                                                                    (let iNext (cwiBinop cw31 (addrOf clIaddSp) vhI c32V)
+                                                                                                      (let p0Next (cwiBinop cw31 (addrOf k44ClIaddI8x16Sp) vhP0 c160V)
+                                                                                                        (let p1Next (cwiBinop cw31 (addrOf k44ClIaddI8x16Sp) vhP1 c160V)
+                                                                                                          (let cw35 (k44WriteJump5 cw31 vecHdrB vhBuf vhN iNext p0Next p1Next)
                                                                                                             (let cw36 (cwcBlockHeader cw35 vecExitB)
-                                                                                                              (let (cw37 accExit) (k44EmitAcc0 cw36 vhI c k)
-                                                                                                                (let cw38 (k44WriteJump4 cw37 scalarHdrB vhBuf vhN vhI accExit)
+                                                                                                              (let accExit (k44EmitAcc0 cw36 vhI c k)
+                                                                                                                (let cw38 (k44WriteJump4 cw36 scalarHdrB vhBuf vhN vhI accExit)
                                                                                                                   (let cw39 (cwcBlockHeader cw38 scalarEntryB)
                                                                                                                     (let cw40 (k44WriteJump4 cw39 scalarHdrB bufVid nVid entryIdx acc0)
                                                                                                                       (let cw41 (cwWriteLoopHeader cw40 scalarHdrB pBuf (iadd m 1))
@@ -4255,12 +4247,12 @@
 ; Emit one byte load and zero test; returns (cw', raw_i8_vid).
 (defn k46EmitByteCheck ((cw i64) (sV i64) (off i64) (zeroV i64)
                           (exitB i64) (contB i64)) i64
-  (let (cw1 raw) (cwiLoadOff cw (addrOf clLoadI8Sp) sV off)
-    (let (cw2 val) (cwiSextend cw1 raw)
-      (let (cw3 cmp) (cwiIcmp cw2 (addrOf clCmpEq) val zeroV)
-        (let (cw4 cond) (cwiSextend cw3 cmp)
-          (let cw5 (cwcBrif cw4 cond exitB contB)
-            (tuple cw5 raw)))))))
+  (let raw (cwiLoadOff cw (addrOf clLoadI8Sp) sV off)
+    (let val (cwiSextend cw raw)
+      (let cmp (cwiIcmp cw (addrOf clCmpEq) val zeroV)
+        (let cond (cwiSextend cw cmp)
+          (let cw5 (cwcBrif cw cond exitB contB)
+            raw))))))
 
 ; "    jump blockH(v0, v1, v2)\n" back edge.
 (defn k46WriteBackJump ((cw i64) (hdr i64) (v0 i64) (v1 i64) (v2 i64)) i64
@@ -4284,15 +4276,15 @@
   (if (icmpEq i K)
       (let cw1 (cwcBlockHeader cw (listGet hotB (isub K 1)))
         (let cw2 (cwiStoreOff cw1 (addrOf clStoreI8Sp) prevRaw destV (isub K 1))
-          (let (cw3 cK) (cwiIconst cw2 K)
-            (let (cw4 at2) (cwiBinop cw3 (addrOf clIaddSp) atV cK)
-              (let (cw5 s2) (cwiBinop cw4 (addrOf clIaddSp) sV cK)
-                (k46WriteBackJump cw5 hdr pV at2 s2))))))
+          (let cK (cwiIconst cw2 K)
+            (let at2 (cwiBinop cw2 (addrOf clIaddSp) atV cK)
+              (let s2 (cwiBinop cw2 (addrOf clIaddSp) sV cK)
+                (k46WriteBackJump cw2 hdr pV at2 s2))))))
       (let cw1 (cwcBlockHeader cw (listGet hotB (isub i 1)))
         (let cw2 (cwiStoreOff cw1 (addrOf clStoreI8Sp) prevRaw destV (isub i 1))
-          (let (cw3 raw) (k46EmitByteCheck cw2 sV i zeroV
+          (let raw (k46EmitByteCheck cw2 sV i zeroV
                             (listGet exitB i) (listGet hotB i))
-            (k46EmitHotGo cw3 pV atV sV destV zeroV raw hotB exitB
+            (k46EmitHotGo cw2 pV atV sV destV zeroV raw hotB exitB
               (iadd i 1) K hdr))))))
 
 ; Emit exit blocks lane k=0..K-1: return at+k.
@@ -4302,26 +4294,26 @@
       (let cw1 (cwcBlockHeader cw (listGet exitB i))
         (if (icmpEq i 0)
             (k46EmitExitsGo (cwcReturn cw1 atV) atV exitB (iadd i 1) K)
-            (let (cw2 kc) (cwiIconst cw1 i)
-              (let (cw3 rv) (cwiBinop cw2 (addrOf clIaddSp) atV kc)
-                (k46EmitExitsGo (cwcReturn cw3 rv) atV exitB (iadd i 1) K)))))))
+            (let kc (cwiIconst cw1 i)
+              (let rv (cwiBinop cw1 (addrOf clIaddSp) atV kc)
+                (k46EmitExitsGo (cwcReturn cw1 rv) atV exitB (iadd i 1) K)))))))
 
 ; Emit the 16-way unrolled append-copy loop into a fresh blockL.
 (defn k46EmitAppendLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
-  (let (cwL hdr) (cwFreshB cwe)
-    (let (cwL2 pBuf) (allocLoopVids cwL m)
-      (let (cwL3 hotB) (allocBlocks cwL2 16)
-        (let (cwL4 exitB) (allocBlocks cwL3 16)
-          (let cwL5 (cwWriteInitialJump cwL4 hdr rawBuf widBuf m)
+  (let hdr (cwFreshB cwe)
+    (let pBuf (allocLoopVids cwe m)
+      (let hotB (allocBlocks cwe 16)
+        (let exitB (allocBlocks cwe 16)
+          (let cwL5 (cwWriteInitialJump cwe hdr rawBuf widBuf m)
             (let cwL6 (cwWriteLoopHeader cwL5 hdr pBuf m)
               (let pV (loadI64 pBuf)
                 (let atV (loadI64 (iadd pBuf 8))
                   (let sV (loadI64 (iadd pBuf 16))
-                    (let (cwH zeroV) (cwiIconst cwL6 0)
-                      (let (cwH2 destV) (cwiBinop cwH (addrOf clIaddSp) pV atV)
-                        (let (cwH3 raw0) (k46EmitByteCheck cwH2 sV 0 zeroV
+                    (let zeroV (cwiIconst cwL6 0)
+                      (let destV (cwiBinop cwL6 (addrOf clIaddSp) pV atV)
+                        (let raw0 (k46EmitByteCheck cwL6 sV 0 zeroV
                                             (listGet exitB 0) (listGet hotB 0))
-                          (let cwHot (k46EmitHotGo cwH3 pV atV sV destV zeroV raw0
+                          (let cwHot (k46EmitHotGo cwL6 pV atV sV destV zeroV raw0
                                         hotB exitB 1 16 hdr)
                             (k46EmitExitsGo cwHot atV exitB 0 16)))))))))))))))
 
@@ -4625,19 +4617,19 @@
 
 (defn k47mEmitLitCheck ((cw i64) (baseLitV i64) (off i64)
                          (exitB i64) (contB i64)) i64
-  (let (cw1 raw) (cwiLoadOff cw (addrOf clUload8Sp) baseLitV off)
-    (let (cw2 zero) (cwiIconst cw1 0)
-      (let (cw3 cmp) (cwiIcmp cw2 (addrOf clCmpEq) raw zero)
-        (let (cw4 cond) (cwiSextend cw3 cmp)
-          (let cw5 (cwcBrif cw4 cond exitB contB)
-            (tuple cw5 raw)))))))
+  (let raw (cwiLoadOff cw (addrOf clUload8Sp) baseLitV off)
+    (let zero (cwiIconst cw 0)
+      (let cmp (cwiIcmp cw (addrOf clCmpEq) raw zero)
+        (let cond (cwiSextend cw cmp)
+          (let cw5 (cwcBrif cw cond exitB contB)
+            raw))))))
 
 (defn k47mEmitInputCheck ((cw i64) (baseInV i64) (off i64) (litRawV i64)
                            (okB i64) (failB i64)) i64
-  (let (cw1 raw) (cwiLoadOff cw (addrOf clUload8Sp) baseInV off)
-    (let (cw2 cmp) (cwiIcmp cw1 (addrOf clCmpEq) raw litRawV)
-      (let (cw3 cond) (cwiSextend cw2 cmp)
-        (cwcBrif cw3 cond okB failB)))))
+  (let raw (cwiLoadOff cw (addrOf clUload8Sp) baseInV off)
+    (let cmp (cwiIcmp cw (addrOf clCmpEq) raw litRawV)
+      (let cond (cwiSextend cw cmp)
+        (cwcBrif cw cond okB failB)))))
 
 (defn k47mWriteBackJump ((cw i64) (hdr i64) (v0 i64) (v1 i64)
                           (v2 i64) (v3 i64)) i64
@@ -4658,9 +4650,9 @@
 (defn k47mEmitBackBlock ((cw i64) (pV i64) (iV i64) (litV i64) (kV i64)
                           (backB i64) (hdr i64)) i64
   (let cw1 (cwcBlockHeader cw backB)
-    (let (cw2 c8) (cwiIconst cw1 8)
-      (let (cw3 k2) (cwiBinop cw2 (addrOf clIaddSp) kV c8)
-        (k47mWriteBackJump cw3 hdr pV iV litV k2)))))
+    (let c8 (cwiIconst cw1 8)
+      (let k2 (cwiBinop cw1 (addrOf clIaddSp) kV c8)
+        (k47mWriteBackJump cw1 hdr pV iV litV k2)))))
 
 (defn k47mEmitLaneGo ((cw i64) (j i64) (K i64)
                        (baseLitV i64) (baseInV i64)
@@ -4674,10 +4666,10 @@
         (let cw2 (k47mEmitInputCheck cw1 baseInV j litRawV
                     (listGet litB j) failB)
           (let cw3 (cwcBlockHeader cw2 (listGet litB j))
-            (let (cw4 rawNext) (k47mEmitLitCheck cw3 baseLitV (iadd j 1)
+            (let rawNext (k47mEmitLitCheck cw3 baseLitV (iadd j 1)
                                   (listGet exitB (iadd j 1))
                                   (listGet inB (iadd j 1)))
-              (k47mEmitLaneGo cw4 (iadd j 1) K baseLitV baseInV rawNext
+              (k47mEmitLaneGo cw3 (iadd j 1) K baseLitV baseInV rawNext
                 pV iV litV kV inB litB exitB failB backB hdr)))))))
 
 (defn k47mEmitExitsGo ((cw i64) (ikV i64) (exitB i64) (i i64) (K i64)) i64
@@ -4686,37 +4678,37 @@
       (let cw1 (cwcBlockHeader cw (listGet exitB i))
         (if (icmpEq i 0)
             (k47mEmitExitsGo (cwcReturn cw1 ikV) ikV exitB (iadd i 1) K)
-            (let (cw2 kc) (cwiIconst cw1 i)
-              (let (cw3 rv) (cwiBinop cw2 (addrOf clIaddSp) ikV kc)
-                (k47mEmitExitsGo (cwcReturn cw3 rv) ikV exitB
+            (let kc (cwiIconst cw1 i)
+              (let rv (cwiBinop cw1 (addrOf clIaddSp) ikV kc)
+                (k47mEmitExitsGo (cwcReturn cw1 rv) ikV exitB
                   (iadd i 1) K)))))))
 
 (defn k47mEmitExpectLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
-  (let (cwL hdr) (cwFreshB cwe)
-    (let (cwL2 pBuf) (allocLoopVids cwL m)
-      (let (cwL3 inB) (allocBlocks cwL2 8)
-        (let (cwL4 litB) (allocBlocks cwL3 7)
-          (let (cwL5 exitB) (allocBlocks cwL4 8)
-            (let (cwL6 backB) (cwFreshB cwL5)
-              (let (cwL7 failB) (cwFreshB cwL6)
-                (let cwL8 (cwWriteInitialJump cwL7 hdr rawBuf widBuf m)
+  (let hdr (cwFreshB cwe)
+    (let pBuf (allocLoopVids cwe m)
+      (let inB (allocBlocks cwe 8)
+        (let litB (allocBlocks cwe 7)
+          (let exitB (allocBlocks cwe 8)
+            (let backB (cwFreshB cwe)
+              (let failB (cwFreshB cwe)
+                (let cwL8 (cwWriteInitialJump cwe hdr rawBuf widBuf m)
                   (let cwL9 (cwWriteLoopHeader cwL8 hdr pBuf m)
                     (let pV (loadI64 pBuf)
                       (let iV (loadI64 (iadd pBuf 8))
                         (let litP (loadI64 (iadd pBuf 16))
                           (let kV (loadI64 (iadd pBuf 24))
-                            (let (cwH1 ikV) (cwiBinop cwL9 (addrOf clIaddSp) iV kV)
-                              (let (cwH2 baseLitV) (cwiBinop cwH1 (addrOf clIaddSp) litP kV)
-                                (let (cwH3 baseInV) (cwiBinop cwH2 (addrOf clIaddSp) pV ikV)
-                                  (let (cwH4 raw0) (k47mEmitLitCheck cwH3 baseLitV 0
+                            (let ikV (cwiBinop cwL9 (addrOf clIaddSp) iV kV)
+                              (let baseLitV (cwiBinop cwL9 (addrOf clIaddSp) litP kV)
+                                (let baseInV (cwiBinop cwL9 (addrOf clIaddSp) pV ikV)
+                                  (let raw0 (k47mEmitLitCheck cwL9 baseLitV 0
                                                       (listGet exitB 0) (listGet inB 0))
-                                    (let cwLanes (k47mEmitLaneGo cwH4 0 8 baseLitV baseInV
+                                    (let cwLanes (k47mEmitLaneGo cwL9 0 8 baseLitV baseInV
                                                     raw0 pV iV litP kV
                                                     inB litB exitB failB backB hdr)
                                       (let cwEx (k47mEmitExitsGo cwLanes ikV exitB 0 8)
                                         (let cwF0 (cwcBlockHeader cwEx failB)
-                                          (let (cwF1 mn) (cwiIconst cwF0 -1)
-                                            (cwcReturn cwF1 mn)))))))))))))))))))))))
+                                          (let mn (cwiIconst cwF0 -1)
+                                            (cwcReturn cwF0 mn)))))))))))))))))))))))
 
 
 
@@ -4922,18 +4914,18 @@
                       (hotB i64) (exitB i64)
                       (k i64) (K i64) (hdr i64)) i64
   (let cw1 (cwcBlockHeader cw (listGet hotB k))
-    (let (cw2 remV) (cwiBinop cw1 (addrOf clSremSp) nV c10)
-      (let (cw3 digV) (cwiBinop cw2 (addrOf clIaddSp) c48 remV)
-        (let (cw4 byteV) (cwiIreduce cw3 (addrOf clI8Name) digV)
-          (let cw5 (cwiStoreOff cw4 (addrOf clStoreI8Sp) byteV qV k)
-            (let (cw6 nNext) (cwiBinop cw5 (addrOf clSdivSp) nV c10)
+    (let remV (cwiBinop cw1 (addrOf clSremSp) nV c10)
+      (let digV (cwiBinop cw1 (addrOf clIaddSp) c48 remV)
+        (let byteV (cwiIreduce cw1 (addrOf clI8Name) digV)
+          (let cw5 (cwiStoreOff cw1 (addrOf clStoreI8Sp) byteV qV k)
+            (let nNext (cwiBinop cw5 (addrOf clSdivSp) nV c10)
               (if (icmpEq k (isub K 1))
-                  (let (cw7 c8) (cwiIconst cw6 K)
-                    (let (cw8 i2) (cwiBinop cw7 (addrOf clIaddSp) iV c8)
-                      (k46WriteBackJump cw8 hdr nNext pV i2)))
-                  (let (cw7 cmp) (cwiIcmp cw6 (addrOf clCmpEq) nNext zeroV)
-                    (let (cw8 cond) (cwiSextend cw7 cmp)
-                      (let cw9 (cwcBrif cw8 cond
+                  (let c8 (cwiIconst cw5 K)
+                    (let i2 (cwiBinop cw5 (addrOf clIaddSp) iV c8)
+                      (k46WriteBackJump cw5 hdr nNext pV i2)))
+                  (let cmp (cwiIcmp cw5 (addrOf clCmpEq) nNext zeroV)
+                    (let cond (cwiSextend cw5 cmp)
+                      (let cw9 (cwcBrif cw5 cond
                                   (listGet exitB (iadd k 1))
                                   (listGet hotB (iadd k 1)))
                         (k49dEmitHotGo cw9 nNext pV iV qV zeroV c48 c10
@@ -4945,28 +4937,28 @@
       (let cw1 (cwcBlockHeader cw (listGet exitB i))
         (if (icmpEq i 0)
             (k49dEmitExitsGo (cwcReturn cw1 iV) iV exitB (iadd i 1) K)
-            (let (cw2 kc) (cwiIconst cw1 i)
-              (let (cw3 rv) (cwiBinop cw2 (addrOf clIaddSp) iV kc)
-                (k49dEmitExitsGo (cwcReturn cw3 rv) iV exitB
+            (let kc (cwiIconst cw1 i)
+              (let rv (cwiBinop cw1 (addrOf clIaddSp) iV kc)
+                (k49dEmitExitsGo (cwcReturn cw1 rv) iV exitB
                   (iadd i 1) K)))))))
 
 (defn k49dEmitDigitLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
-  (let (cwL hdr) (cwFreshB cwe)
-    (let (cwL2 pBuf) (allocLoopVids cwL m)
-      (let (cwL3 hotB) (allocBlocks cwL2 8)
-        (let (cwL4 exitB) (allocBlocks cwL3 8)
-          (let cwL5 (cwWriteInitialJump cwL4 hdr rawBuf widBuf m)
+  (let hdr (cwFreshB cwe)
+    (let pBuf (allocLoopVids cwe m)
+      (let hotB (allocBlocks cwe 8)
+        (let exitB (allocBlocks cwe 8)
+          (let cwL5 (cwWriteInitialJump cwe hdr rawBuf widBuf m)
             (let cwL6 (cwWriteLoopHeader cwL5 hdr pBuf m)
               (let nV (loadI64 pBuf)
                 (let pV (loadI64 (iadd pBuf 8))
                   (let iV (loadI64 (iadd pBuf 16))
-                    (let (cwH zeroV) (cwiIconst cwL6 0)
-                      (let (cwH1 c48) (cwiIconst cwH 48)
-                        (let (cwH2 c10) (cwiIconst cwH1 10)
-                          (let (cwH3 qV) (cwiBinop cwH2 (addrOf clIaddSp) pV iV)
-                            (let (cwH4 cmp) (cwiIcmp cwH3 (addrOf clCmpEq) nV zeroV)
-                              (let (cwH5 cond) (cwiSextend cwH4 cmp)
-                                (let cwH6 (cwcBrif cwH5 cond
+                    (let zeroV (cwiIconst cwL6 0)
+                      (let c48 (cwiIconst cwL6 48)
+                        (let c10 (cwiIconst cwL6 10)
+                          (let qV (cwiBinop cwL6 (addrOf clIaddSp) pV iV)
+                            (let cmp (cwiIcmp cwL6 (addrOf clCmpEq) nV zeroV)
+                              (let cond (cwiSextend cwL6 cmp)
+                                (let cwH6 (cwcBrif cwL6 cond
                                               (listGet exitB 0)
                                               (listGet hotB 0))
                                   (let cwHot (k49dEmitHotGo cwH6 nV pV iV qV
@@ -5199,38 +5191,38 @@
                        (hotB i64) (retB i64)
                        (k i64) (K i64) (hdr i64)) i64
   (let cw1 (cwcBlockHeader cw (listGet hotB k))
-    (let (cw2 aI) (cwiBinop cw1 (addrOf clIaddSp) pV iV)
-      (let (cw3 aJ) (cwiBinop cw2 (addrOf clIaddSp) pV jV)
-        (let (cw4 rawA) (cwiLoadOff cw3 (addrOf clLoadI8Sp) aI 0)
-          (let (cw5 rawB) (cwiLoadOff cw4 (addrOf clLoadI8Sp) aJ 0)
-            (let cw6 (cwiStoreOff cw5 (addrOf clStoreI8Sp) rawB aI 0)
+    (let aI (cwiBinop cw1 (addrOf clIaddSp) pV iV)
+      (let aJ (cwiBinop cw1 (addrOf clIaddSp) pV jV)
+        (let rawA (cwiLoadOff cw1 (addrOf clLoadI8Sp) aI 0)
+          (let rawB (cwiLoadOff cw1 (addrOf clLoadI8Sp) aJ 0)
+            (let cw6 (cwiStoreOff cw1 (addrOf clStoreI8Sp) rawB aI 0)
               (let cw7 (cwiStoreOff cw6 (addrOf clStoreI8Sp) rawA aJ 0)
-                (let (cw8 iN) (cwiBinop cw7 (addrOf clIaddSp) iV c1)
-                  (let (cw9 jN) (cwiBinop cw8 (addrOf clIsubSp) jV c1)
+                (let iN (cwiBinop cw7 (addrOf clIaddSp) iV c1)
+                  (let jN (cwiBinop cw7 (addrOf clIsubSp) jV c1)
                     (if (icmpEq k (isub K 1))
-                        (k46WriteBackJump cw9 hdr pV iN jN)
-                        (let (cwa cmp) (cwiIcmp cw9 (addrOf clCmpSge) iN jN)
-                          (let (cwb cond) (cwiSextend cwa cmp)
-                            (let cwc (cwcBrif cwb cond retB
+                        (k46WriteBackJump cw7 hdr pV iN jN)
+                        (let cmp (cwiIcmp cw7 (addrOf clCmpSge) iN jN)
+                          (let cond (cwiSextend cw7 cmp)
+                            (let cwc (cwcBrif cw7 cond retB
                                         (listGet hotB (iadd k 1)))
                               (k49rEmitLaneGo cwc pV iN jN c1 hotB retB
                                 (iadd k 1) K hdr)))))))))))))))
 
 (defn k49rEmitRevLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
-  (let (cwL hdr) (cwFreshB cwe)
-    (let (cwL2 pBuf) (allocLoopVids cwL m)
-      (let (cwL3 hotB) (allocBlocks cwL2 8)
-        (let (cwL4 retB) (cwFreshB cwL3)
-          (let cwL5 (cwWriteInitialJump cwL4 hdr rawBuf widBuf m)
+  (let hdr (cwFreshB cwe)
+    (let pBuf (allocLoopVids cwe m)
+      (let hotB (allocBlocks cwe 8)
+        (let retB (cwFreshB cwe)
+          (let cwL5 (cwWriteInitialJump cwe hdr rawBuf widBuf m)
             (let cwL6 (cwWriteLoopHeader cwL5 hdr pBuf m)
               (let pV (loadI64 pBuf)
                 (let iV (loadI64 (iadd pBuf 8))
                   (let jV (loadI64 (iadd pBuf 16))
-                    (let (cwH c0) (cwiIconst cwL6 0)
-                      (let (cwH1 c1) (cwiIconst cwH 1)
-                        (let (cwH2 cmp) (cwiIcmp cwH1 (addrOf clCmpSge) iV jV)
-                          (let (cwH3 cond) (cwiSextend cwH2 cmp)
-                            (let cwH4 (cwcBrif cwH3 cond retB (listGet hotB 0))
+                    (let c0 (cwiIconst cwL6 0)
+                      (let c1 (cwiIconst cwL6 1)
+                        (let cmp (cwiIcmp cwL6 (addrOf clCmpSge) iV jV)
+                          (let cond (cwiSextend cwL6 cmp)
+                            (let cwH4 (cwcBrif cwL6 cond retB (listGet hotB 0))
                               (let cwHot (k49rEmitLaneGo cwH4 pV iV jV c1
                                             hotB retB 0 8 hdr)
                                 (let cwR (cwcBlockHeader cwHot retB)
@@ -5444,20 +5436,20 @@
                   (cwByte cw8 10))))))))))
 
 (defn k49aEmitEntry ((cw i64) (zeroB i64) (digitEntryB i64) (nV i64)) i64
-  (let (cw0 c0) (cwiIconst cw 0)
-    (let (cw1 cmp) (cwiIcmp cw0 (addrOf clCmpEq) nV c0)
-      (let (cw2 cond) (cwiSextend cw1 cmp)
-        (cwcBrif cw2 cond zeroB digitEntryB)))))
+  (let c0 (cwiIconst cw 0)
+    (let cmp (cwiIcmp cw (addrOf clCmpEq) nV c0)
+      (let cond (cwiSextend cw cmp)
+        (cwcBrif cw cond zeroB digitEntryB)))))
 
 (defn k49aEmitZeroBlock ((cw i64) (zeroB i64) (pV i64) (atV i64)) i64
   (let cw0 (cwcBlockHeader cw zeroB)
-    (let (cw1 addr) (cwiBinop cw0 (addrOf clIaddSp) pV atV)
-      (let (cw2 c48) (cwiIconst cw1 48)
-        (let (cw3 b48) (cwiIreduce cw2 (addrOf clI8Name) c48)
-          (let cw4 (cwiStoreOff cw3 (addrOf clStoreI8Sp) b48 addr 0)
-            (let (cw5 c1) (cwiIconst cw4 1)
-              (let (cw6 rv) (cwiBinop cw5 (addrOf clIaddSp) atV c1)
-                (cwcReturn cw6 rv)))))))))
+    (let addr (cwiBinop cw0 (addrOf clIaddSp) pV atV)
+      (let c48 (cwiIconst cw0 48)
+        (let b48 (cwiIreduce cw0 (addrOf clI8Name) c48)
+          (let cw4 (cwiStoreOff cw0 (addrOf clStoreI8Sp) b48 addr 0)
+            (let c1 (cwiIconst cw4 1)
+              (let rv (cwiBinop cw4 (addrOf clIaddSp) atV c1)
+                (cwcReturn cw4 rv)))))))))
 
 (defn k49aEmitDigitEntry ((cw i64) (digitEntryB i64) (hdr i64)
                            (nV i64) (atV i64)) i64
@@ -5469,17 +5461,17 @@
                       (hotB i64) (exitB i64)
                       (k i64) (K i64) (hdr i64)) i64
   (let cw1 (cwcBlockHeader cw (listGet hotB k))
-    (let (cw2 remV) (cwiBinop cw1 (addrOf clSremSp) nV c10)
-      (let (cw3 digV) (cwiBinop cw2 (addrOf clIaddSp) c48 remV)
-        (let (cw4 byteV) (cwiIreduce cw3 (addrOf clI8Name) digV)
-          (let cw5 (cwiStoreOff cw4 (addrOf clStoreI8Sp) byteV qV k)
-            (let (cw6 nNext) (cwiBinop cw5 (addrOf clSdivSp) nV c10)
+    (let remV (cwiBinop cw1 (addrOf clSremSp) nV c10)
+      (let digV (cwiBinop cw1 (addrOf clIaddSp) c48 remV)
+        (let byteV (cwiIreduce cw1 (addrOf clI8Name) digV)
+          (let cw5 (cwiStoreOff cw1 (addrOf clStoreI8Sp) byteV qV k)
+            (let nNext (cwiBinop cw5 (addrOf clSdivSp) nV c10)
               (if (icmpEq k (isub K 1))
-                  (let (cw7 i2) (cwiBinop cw6 (addrOf clIaddSp) iV c8)
-                    (k49aJump2 cw7 hdr nNext i2))
-                  (let (cw7 cmp) (cwiIcmp cw6 (addrOf clCmpEq) nNext c0)
-                    (let (cw8 cond) (cwiSextend cw7 cmp)
-                      (let cw9 (cwcBrif cw8 cond (listGet exitB (iadd k 1))
+                  (let i2 (cwiBinop cw5 (addrOf clIaddSp) iV c8)
+                    (k49aJump2 cw5 hdr nNext i2))
+                  (let cmp (cwiIcmp cw5 (addrOf clCmpEq) nNext c0)
+                    (let cond (cwiSextend cw5 cmp)
+                      (let cw9 (cwcBrif cw5 cond (listGet exitB (iadd k 1))
                                   (listGet hotB (iadd k 1)))
                         (k49aEmitHotGo cw9 nNext iV qV c0 c48 c10 c8
                           hotB exitB (iadd k 1) K hdr))))))))))))
@@ -5494,36 +5486,36 @@
         (if (icmpEq i 0)
             (k49aEmitExitsGo (cwcJumpArg cw1 revEntryB iV)
               iV atV exitB revEntryB oneB slowB (iadd i 1) K)
-            (let (cw2 kc) (cwiIconst cw1 i)
-              (let (cw3 rv) (cwiBinop cw2 (addrOf clIaddSp) iV kc)
+            (let kc (cwiIconst cw1 i)
+              (let rv (cwiBinop cw1 (addrOf clIaddSp) iV kc)
                 (if (icmpEq i 1)
-                    (let (cw4 cmp) (cwiIcmp cw3 (addrOf clCmpEq) iV atV)
-                      (let (cw5 cond) (cwiSextend cw4 cmp)
-                        (let cw6 (cwcBrif cw5 cond oneB slowB)
+                    (let cmp (cwiIcmp cw1 (addrOf clCmpEq) iV atV)
+                      (let cond (cwiSextend cw1 cmp)
+                        (let cw6 (cwcBrif cw1 cond oneB slowB)
                           (let cwOne (cwcBlockHeader cw6 oneB)
                             (let cwOneR (cwcReturn cwOne rv)
                               (let cwSlow (cwcBlockHeader cwOneR slowB)
                                 (let cwSlowJ (cwcJumpArg cwSlow revEntryB rv)
                                   (k49aEmitExitsGo cwSlowJ iV atV exitB
                                     revEntryB oneB slowB (iadd i 1) K))))))))
-                    (k49aEmitExitsGo (cwcJumpArg cw3 revEntryB rv)
+                    (k49aEmitExitsGo (cwcJumpArg cw1 revEntryB rv)
                       iV atV exitB revEntryB oneB slowB (iadd i 1) K))))))))
 
 (defn k49aEmitDigitLoop ((cw i64) (hdr i64) (pV i64) (atV i64)
                           (exitB i64) (hotB i64) (revEntryB i64)
                           (oneB i64) (slowB i64)) i64
-  (let (cw0 dBuf) (allocLoopVids cw 2)
-    (let cw1 (cwWriteLoopHeader cw0 hdr dBuf 2)
+  (let dBuf (allocLoopVids cw 2)
+    (let cw1 (cwWriteLoopHeader cw hdr dBuf 2)
       (let n0 (loadI64 dBuf)
         (let i0 (loadI64 (iadd dBuf 8))
-          (let (cw2 c0) (cwiIconst cw1 0)
-            (let (cw3 c48) (cwiIconst cw2 48)
-              (let (cw4 c10) (cwiIconst cw3 10)
-                (let (cw5 c8) (cwiIconst cw4 8)
-                  (let (cw6 qV) (cwiBinop cw5 (addrOf clIaddSp) pV i0)
-                    (let (cw7 cmp) (cwiIcmp cw6 (addrOf clCmpEq) n0 c0)
-                      (let (cw8 cond) (cwiSextend cw7 cmp)
-                        (let cw9 (cwcBrif cw8 cond (listGet exitB 0)
+          (let c0 (cwiIconst cw1 0)
+            (let c48 (cwiIconst cw1 48)
+              (let c10 (cwiIconst cw1 10)
+                (let c8 (cwiIconst cw1 8)
+                  (let qV (cwiBinop cw1 (addrOf clIaddSp) pV i0)
+                    (let cmp (cwiIcmp cw1 (addrOf clCmpEq) n0 c0)
+                      (let cond (cwiSextend cw1 cmp)
+                        (let cw9 (cwcBrif cw1 cond (listGet exitB 0)
                                     (listGet hotB 0))
                           (let cwHot (k49aEmitHotGo cw9 n0 i0 qV c0 c48 c10 c8
                                         hotB exitB 0 8 hdr)
@@ -5545,47 +5537,47 @@
 (defn k49aEmitBoundBlock ((cw i64) (boundB i64) (nV i64)
                           (fastB i64) (slowB i64)) i64
   (let cw0 (cwcBlockHeader cw boundB)
-    (let (cw1 maxV) (cwiIconst cw0 99999999)
-      (let (cw2 cmp) (cwiIcmp cw1 (addrOf rangeCheckUleName) nV maxV)
-        (let (cw3 cond) (cwiSextend cw2 cmp)
-          (cwcBrif cw3 cond fastB slowB))))))
+    (let maxV (cwiIconst cw0 99999999)
+      (let cmp (cwiIcmp cw0 (addrOf rangeCheckUleName) nV maxV)
+        (let cond (cwiSextend cw0 cmp)
+          (cwcBrif cw0 cond fastB slowB))))))
 
 (defn k49aEmitFastRoot ((cw i64) (fastB i64) (nV i64)
                          (pV i64) (atV i64)
                          (l1B i64) (nodeAB i64)) i64
   (let cw1 (cwcBlockHeader cw fastB)
-    (let (cw2 c48) (cwiIconst cw1 48)
-      (let (cw3 c10) (cwiIconst cw2 10)
-        (let (cw4 destV) (cwiBinop cw3 (addrOf clIaddSp) pV atV)
-          (let (cw5 cmp) (cwiIcmp cw4 (addrOf clCmpSlt) nV c10)
-            (let (cw6 cond) (cwiSextend cw5 cmp)
-              (let cw7 (cwcBrif cw6 cond l1B nodeAB)
+    (let c48 (cwiIconst cw1 48)
+      (let c10 (cwiIconst cw1 10)
+        (let destV (cwiBinop cw1 (addrOf clIaddSp) pV atV)
+          (let cmp (cwiIcmp cw1 (addrOf clCmpSlt) nV c10)
+            (let cond (cwiSextend cw1 cmp)
+              (let cw7 (cwcBrif cw1 cond l1B nodeAB)
                 (tuple cw7 c48 c10 destV)))))))))
 
 (defn k49aEmitLenNode ((cw i64) (blockB i64) (nV i64)
                         (thresh i64) (trueB i64) (falseB i64)) i64
   (let cw1 (cwcBlockHeader cw blockB)
-    (let (cw2 tv) (cwiIconst cw1 thresh)
-      (let (cw3 cmp) (cwiIcmp cw2 (addrOf clCmpSlt) nV tv)
-        (let (cw4 cond) (cwiSextend cw3 cmp)
-          (cwcBrif cw4 cond trueB falseB))))))
+    (let tv (cwiIconst cw1 thresh)
+      (let cmp (cwiIcmp cw1 (addrOf clCmpSlt) nV tv)
+        (let cond (cwiSextend cw1 cmp)
+          (cwcBrif cw1 cond trueB falseB))))))
 
 (defn k49aEmitBackDigits ((cw i64) (curV i64) (destV i64)
                            (c48 i64) (c10 i64)
                            (pos i64) (atV i64) (L i64)) i64
   (if (icmpEq pos 0)
-      (let (cw1 dig) (cwiBinop cw (addrOf clIaddSp) c48 curV)
-        (let (cw2 b) (cwiIreduce cw1 (addrOf clI8Name) dig)
-          (let cw3 (cwiStoreOff cw2 (addrOf clStoreI8Sp) b destV 0)
-            (let (cw4 lc) (cwiIconst cw3 L)
-              (let (cw5 ev) (cwiBinop cw4 (addrOf clIaddSp) atV lc)
-                (cwcReturn cw5 ev))))))
-      (let (cw1 remV) (cwiBinop cw (addrOf clSremSp) curV c10)
-        (let (cw2 dig) (cwiBinop cw1 (addrOf clIaddSp) c48 remV)
-          (let (cw3 b) (cwiIreduce cw2 (addrOf clI8Name) dig)
-            (let cw4 (cwiStoreOff cw3 (addrOf clStoreI8Sp) b destV pos)
-              (let (cw5 nextV) (cwiBinop cw4 (addrOf clSdivSp) curV c10)
-                (k49aEmitBackDigits cw5 nextV destV c48 c10
+      (let dig (cwiBinop cw (addrOf clIaddSp) c48 curV)
+        (let b (cwiIreduce cw (addrOf clI8Name) dig)
+          (let cw3 (cwiStoreOff cw (addrOf clStoreI8Sp) b destV 0)
+            (let lc (cwiIconst cw3 L)
+              (let ev (cwiBinop cw3 (addrOf clIaddSp) atV lc)
+                (cwcReturn cw3 ev))))))
+      (let remV (cwiBinop cw (addrOf clSremSp) curV c10)
+        (let dig (cwiBinop cw (addrOf clIaddSp) c48 remV)
+          (let b (cwiIreduce cw (addrOf clI8Name) dig)
+            (let cw4 (cwiStoreOff cw (addrOf clStoreI8Sp) b destV pos)
+              (let nextV (cwiBinop cw4 (addrOf clSdivSp) curV c10)
+                (k49aEmitBackDigits cw4 nextV destV c48 c10
                   (isub pos 1) atV L))))))))
 
 (defn k49aEmitBackLeaf ((cw i64) (leafB i64) (L i64) (nV i64)
@@ -5594,44 +5586,44 @@
     (k49aEmitBackDigits cw1 nV destV c48 c10 (isub L 1) atV L)))
 
 (defn k49aEmitRevEntry ((cw i64) (revEntryB i64) (revHdr i64) (atV i64)) i64
-  (let (cw0 eV) (cwFreshV cw)
-    (let cw1 (cwcMergeHeader cw0 revEntryB eV)
-      (let (cw2 c1) (cwiIconst cw1 1)
-        (let (cw3 j0) (cwiBinop cw2 (addrOf clIsubSp) eV c1)
-          (let cw4 (k49aJump2 cw3 revHdr atV j0)
-            (tuple cw4 eV)))))))
+  (let eV (cwFreshV cw)
+    (let cw1 (cwcMergeHeader cw revEntryB eV)
+      (let c1 (cwiIconst cw1 1)
+        (let j0 (cwiBinop cw1 (addrOf clIsubSp) eV c1)
+          (let cw4 (k49aJump2 cw1 revHdr atV j0)
+            eV))))))
 
 (defn k49rFusedLaneGo ((cw i64) (pV i64) (iV i64) (jV i64) (c1 i64)
                         (hotB i64) (retB i64)
                         (k i64) (K i64) (revHdr i64)) i64
   (let cw1 (cwcBlockHeader cw (listGet hotB k))
-    (let (cw2 aI) (cwiBinop cw1 (addrOf clIaddSp) pV iV)
-      (let (cw3 aJ) (cwiBinop cw2 (addrOf clIaddSp) pV jV)
-        (let (cw4 rawA) (cwiLoadOff cw3 (addrOf clLoadI8Sp) aI 0)
-          (let (cw5 rawB) (cwiLoadOff cw4 (addrOf clLoadI8Sp) aJ 0)
-            (let cw6 (cwiStoreOff cw5 (addrOf clStoreI8Sp) rawB aI 0)
+    (let aI (cwiBinop cw1 (addrOf clIaddSp) pV iV)
+      (let aJ (cwiBinop cw1 (addrOf clIaddSp) pV jV)
+        (let rawA (cwiLoadOff cw1 (addrOf clLoadI8Sp) aI 0)
+          (let rawB (cwiLoadOff cw1 (addrOf clLoadI8Sp) aJ 0)
+            (let cw6 (cwiStoreOff cw1 (addrOf clStoreI8Sp) rawB aI 0)
               (let cw7 (cwiStoreOff cw6 (addrOf clStoreI8Sp) rawA aJ 0)
-                (let (cw8 iN) (cwiBinop cw7 (addrOf clIaddSp) iV c1)
-                  (let (cw9 jN) (cwiBinop cw8 (addrOf clIsubSp) jV c1)
+                (let iN (cwiBinop cw7 (addrOf clIaddSp) iV c1)
+                  (let jN (cwiBinop cw7 (addrOf clIsubSp) jV c1)
                     (if (icmpEq k (isub K 1))
-                        (k49aJump2 cw9 revHdr iN jN)
-                        (let (cwa cmp) (cwiIcmp cw9 (addrOf clCmpSge) iN jN)
-                          (let (cwb cond) (cwiSextend cwa cmp)
-                            (let cwc (cwcBrif cwb cond retB
+                        (k49aJump2 cw7 revHdr iN jN)
+                        (let cmp (cwiIcmp cw7 (addrOf clCmpSge) iN jN)
+                          (let cond (cwiSextend cw7 cmp)
+                            (let cwc (cwcBrif cw7 cond retB
                                         (listGet hotB (iadd k 1)))
                               (k49rFusedLaneGo cwc pV iN jN c1 hotB retB
                                 (iadd k 1) K revHdr)))))))))))))))
 
 (defn k49aEmitRevLoop ((cw i64) (revHdr i64) (revRetB i64)
                         (revHotB i64) (pV i64) (eV i64)) i64
-  (let (cw0 rBuf) (allocLoopVids cw 2)
-    (let cw1 (cwWriteLoopHeader cw0 revHdr rBuf 2)
+  (let rBuf (allocLoopVids cw 2)
+    (let cw1 (cwWriteLoopHeader cw revHdr rBuf 2)
       (let ri0 (loadI64 rBuf)
         (let rj0 (loadI64 (iadd rBuf 8))
-          (let (cw2 c1) (cwiIconst cw1 1)
-            (let (cw3 cmp) (cwiIcmp cw2 (addrOf clCmpSge) ri0 rj0)
-              (let (cw4 cond) (cwiSextend cw3 cmp)
-                (let cw5 (cwcBrif cw4 cond revRetB (listGet revHotB 0))
+          (let c1 (cwiIconst cw1 1)
+            (let cmp (cwiIcmp cw1 (addrOf clCmpSge) ri0 rj0)
+              (let cond (cwiSextend cw1 cmp)
+                (let cw5 (cwcBrif cw1 cond revRetB (listGet revHotB 0))
                   (let cwHot (k49rFusedLaneGo cw5 pV ri0 rj0 c1
                                 revHotB revRetB 0 8 revHdr)
                     (let cwRet (cwcBlockHeader cwHot revRetB)
@@ -5641,22 +5633,22 @@
   (let pV (loopEffVid rawBuf widBuf 0)
     (let atV (loopEffVid rawBuf widBuf 1)
       (let nV (loopEffVid rawBuf widBuf 2)
-        (let (cw1 zeroB) (cwFreshB cwe)
-          (let (cw2 digitEntryB) (cwFreshB cw1)
-            (let (cw3 hdr) (cwFreshB cw2)
-              (let (cw4 hotB) (allocBlocks cw3 8)
-                (let (cw5 exitB) (allocBlocks cw4 8)
-                  (let (cw6 revEntryB) (cwFreshB cw5)
-                    (let (cw7 revHdr) (cwFreshB cw6)
-                      (let (cw8 revHotB) (allocBlocks cw7 8)
-                        (let (cw9 revRetB) (cwFreshB cw8)
-                          (let (cw10 oneB) (cwFreshB cw9)
-                            (let (cw11 slowB) (cwFreshB cw10)
-                              (let (cw12 boundB) (cwFreshB cw11)
-                                (let (cw13 fastB) (cwFreshB cw12)
-                                  (let (cw14 leafB) (allocBlocks cw13 8)
-                                    (let (cw15 nodeB) (allocBlocks cw14 6)
-                              (let cwE (k49aEmitEntry cw15 zeroB boundB nV)
+        (let zeroB (cwFreshB cwe)
+          (let digitEntryB (cwFreshB cwe)
+            (let hdr (cwFreshB cwe)
+              (let hotB (allocBlocks cwe 8)
+                (let exitB (allocBlocks cwe 8)
+                  (let revEntryB (cwFreshB cwe)
+                    (let revHdr (cwFreshB cwe)
+                      (let revHotB (allocBlocks cwe 8)
+                        (let revRetB (cwFreshB cwe)
+                          (let oneB (cwFreshB cwe)
+                            (let slowB (cwFreshB cwe)
+                              (let boundB (cwFreshB cwe)
+                                (let fastB (cwFreshB cwe)
+                                  (let leafB (allocBlocks cwe 8)
+                                    (let nodeB (allocBlocks cwe 6)
+                              (let cwE (k49aEmitEntry cwe zeroB boundB nV)
                                 (let cwZ (k49aEmitZeroBlock cwE zeroB pV atV)
                                   (let cwB (k49aEmitBoundBlock cwZ boundB nV
                                                fastB digitEntryB)
@@ -5701,9 +5693,9 @@
                                                                                 nV atV)
                                     (let cwDL (k49aEmitDigitLoop cwDE hdr pV atV
                                                   exitB hotB revEntryB oneB slowB)
-                                      (let (cwRE eV) (k49aEmitRevEntry cwDL
+                                      (let eV (k49aEmitRevEntry cwDL
                                                         revEntryB revHdr atV)
-                                        (k49aEmitRevLoop cwRE revHdr revRetB
+                                        (k49aEmitRevLoop cwDL revHdr revRetB
                                           revHotB pV eV)))))))))))))))))))))))))))))))))))))))))
 
 
@@ -5730,10 +5722,10 @@
 
 (defn allocLoopVidsGo ((cw i64) (i i64) (m i64) (pBuf i64)) i64
   (if (icmpEq i m)
-      (tuple cw pBuf)
-      (let (cw1 pv) (cwFreshV cw)
+      pBuf
+      (let pv (cwFreshV cw)
         (let _ (storeI64 pv (iadd pBuf (imul i 8)))
-          (allocLoopVidsGo cw1 (iadd i 1) m pBuf)))))
+          (allocLoopVidsGo cw (iadd i 1) m pBuf)))))
 
 
 ; The effective i64 vid block0 bound into env for param i: the widened vid
@@ -5879,9 +5871,9 @@
                          (prependClosureParam userParams)
                          userParams)
     (let m (listLen emitParams)
-    (let (pBind bufs)        (allocParamVids cwStart emitParams m)
-    (let (cw1 envFull)       pBind
-    (let (rawBuf widBuf)   bufs
+    (let rawBuf            (malloc (imul m 8))
+    (let widBuf            (malloc (imul m 8))
+    (let envFull           (allocParamVids cwStart emitParams m rawBuf widBuf)
     ; T13 (P2): closureVid is v0 when takesClosure=1 (raw vid
     ; of the __closure param, before sextend — Ptr params don't
     ; get widened). When takesClosure=0, closureVid is -1
@@ -5921,15 +5913,19 @@
     (let env (if (icmpEq selfNp 0)
                  envFull
                  (eenvExtend envFull selfNp selfNl closureVid))
-    (let (fnRefs dataRefs)   (collectRefs body (listNew 4) (listNew 4))
+    (let fnRefs              (listNew 4)
+    (let dataRefs            (listNew 4)
+    (let _                   (collectRefs body fnRefs dataRefs)
     ; T12: collect FnType-typed parameters into paramSigs and
     ; build feenv. sigIdx values for paramSigs start at
     ; (listLen fnRefs) per N1.
-    (let (paramSigs0 feenv0) (collectParamSigs userParams
+    (let paramSigs           (listNew 4)
+    (let feenv0              (collectParamSigs userParams
                                                    (listLen userParams)
                                                    captures
                                                    (listLen captures)
-                                                   (listLen fnRefs))
+                                                   (listLen fnRefs)
+                                                   paramSigs)
     ; T14a (substrate finding 2026-05-23): a TCallIndirect with
     ; a TVar callee needs the callee's (sigIdx, sig) recoverable
     ; via recoverIndirectCallSig. The TVar branch reads feenv;
@@ -5957,14 +5953,12 @@
     ; resolve in-tier; the self-name's emit machinery is
     ; (eenv-binding for the vid, paramSigs/feenv-pair for the
     ; sigref) — both honest extensions of existing infra.
-    (let (paramSigs feenv) (if (icmpEq selfNp 0)
-                                (tuple paramSigs0 feenv0)
-                                (let sigIdxSelf (iadd (listLen fnRefs)
-                                                        (listLen paramSigs0))
-                                  (let paramSigs1 (listPush paramSigs0 sig)
-                                    (let feenv1 (feenvExtend feenv0 selfNp selfNl
-                                                                sigIdxSelf sig)
-                                      (tuple paramSigs1 feenv1)))))
+    (let feenv (if (icmpEq selfNp 0)
+                    feenv0
+                    (let sigIdxSelf (iadd (listLen fnRefs)
+                                            (listLen paramSigs))
+                      (let _ (listPush paramSigs sig)
+                        (feenvExtend feenv0 selfNp selfNl sigIdxSelf sig))))
     ; T13 (P2): ctx carries capturesTable and closureVid so
     ; emitValue's TVar arm dispatches captured-name reads to
     ; closure-slot loads.
@@ -5974,7 +5968,7 @@
     (let ctx (emitCtx sig unit fnRefs dataRefs feenv paramSigs
                        captures closureVid vt np nl -1)
     ; -- header --
-    (let cw2 (cwCstr cw1 (addrOf clFnPct))
+    (let cw2 (cwCstr cwStart (addrOf clFnPct))
     (let cw3 (cwBytes cw2 np nl)
     (let cw4 (cwByte cw3 40)
     (let cw5 (cwWriteParamTypes cw4 emitParams 0 m)
@@ -6043,16 +6037,16 @@
                                  (k49dEmitDigitLoop cwe m rawBuf widBuf)
                                  (if (icmpNe revInfo 0)
                                      (k49rEmitRevLoop cwe m rawBuf widBuf)
-                                     (let (cwL hdr)   (cwFreshB cwe)
-                                       (let (cwL2 pBuf) (allocLoopVids cwL m)
-                                         (let cwL3 (cwWriteInitialJump cwL2 hdr rawBuf widBuf m)
+                                     (let hdr   (cwFreshB cwe)
+                                       (let pBuf (allocLoopVids cwe m)
+                                         (let cwL3 (cwWriteInitialJump cwe hdr rawBuf widBuf m)
                                            (let cwL4 (cwWriteLoopHeader cwL3 hdr pBuf m)
                                              (let envL (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
                                                (let ctxL (ecWithLoop ctx hdr)
                                                  (emitTail cwL4 envL ctxL body))))))))))))
                  (emitTail cwe env ctx body)))
     ; -- closing brace --
-      (cwCstr cwf (addrOf clCloseBrace)))))))))))))))))))))))))))))))))))))))))))))))))))
+      (cwCstr cwf (addrOf clCloseBrace))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 
 
@@ -6138,10 +6132,10 @@
 
 ; --- K14 branchless select lowering for pure scalar value conditionals ---
 
-; Emit "    vR = select vC, vX, vY\n" -> (cw, R).
+; Emit "    vR = select vC, vX, vY\n" -> R.
 (defn cwiSelect ((cw i64) (c i64) (x i64) (y i64)) i64
-  (let (cw0 r) (cwFreshV cw)
-    (let cw1 (cwInd cw0)
+  (let r (cwFreshV cw)
+    (let cw1 (cwInd cw)
     (let cw2 (cwVid cw1 r)
     (let cw3 (cwCstr cw2 (addrOf clEqSp))
     (let cw4 (cwCstr cw3 (addrOf clSelectSp))
@@ -6150,8 +6144,8 @@
     (let cw7 (cwVid cw6 x)
     (let cw8 (cwCstr cw7 (addrOf clCommaSp))
     (let cw9 (cwVid cw8 y)
-    (let cwa (cwByte cw9 10)
-      (tuple cwa r)))))))))))))
+    (let _ (cwByte cw9 10)
+      r))))))))))))
 
 
 ; 1 when (np,nl) is a whitelisted total pure builtin with arity n.

@@ -269,8 +269,8 @@ def v4() -> None:
     fault("V4 byte bounds")
     compiler = fault_compiler(
         "lib/cmp/emit.talma",
-        b"(cwiLoadOff cw1 (addrOf clLoadI64Sp) base 16)",
-        b"(cwiLoadOff cw1 (addrOf clLoadI64Sp) base 8)", "v4-offset",
+        b"(cwiLoadOff cw (addrOf clLoadI64Sp) base 16)",
+        b"(cwiLoadOff cw (addrOf clLoadI64Sp) base 8)", "v4-offset",
     )
     _, binary = build(source_path("view", "view_bytes.talma"), "legacy-v4-offset-fault", compiler=compiler)
     require(run(binary).returncode != 0, "V4: viewLen offset fault was accepted")
@@ -712,7 +712,7 @@ def token_scan() -> None:
         "(storeI32 24 (iadd base 8))",
         "(if (icmpGt len (isub (loadI64 s) off)) (exit 136)",
         "(if (iand (icmpGe i 0) (icmpLt i (loadI64 (iadd v 16))))",
-        "(cwiLoadOff cw1 (addrOf clLoadI64Sp) base 16)",
+        "(cwiLoadOff cw (addrOf clLoadI64Sp) base 16)",
         "(storeI64 (iadd (loadI64 (iadd v 8)) off) (iadd base 24))",
         "(malloc 40)",
         "(let _ (talmaIncRc s) (let base (malloc 40)",
