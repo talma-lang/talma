@@ -1,0 +1,5 @@
+; emit-lifetime error fixture: parent/child diagnostic parity.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let bad -)
+  (exit 0))
