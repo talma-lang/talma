@@ -1,0 +1,26 @@
+(use "zq_mod")
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes ok "vp ok\n")
+
+(defn useBox ((h ZqBox) (n i64)) i64
+  (let a (if (icmpGt (zqGet h n) 0)
+             (zqGet h 0)
+             0)
+    (let b (iadd (zqGet h 1) (zqGet h n))
+      (iadd a b))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let d (malloc 24)
+    (let _ (storeI64 10 d)
+      (let _ (storeI64 20 (iadd d 8))
+        (let _ (storeI64 30 (iadd d 16))
+          (let h (mkZqBox 3 d)
+            (let v (useBox h 1)
+              (let _ (free (iadd h -16))
+              (let _ (free d)
+                (if (icmpEq v 50)
+                    (let _ (write 1 (addrOf ok) 6) (exit 0))
+                    (exit 1)))))))))))

@@ -6938,6 +6938,201 @@ def suite_waist_bulk_slice() -> None:
     fault("wbs-pass-copy-shortcircuit")
 
 
+# ---------------------------------------------------------------------------
+# waist-field-hoist: core-IR value-position guard-top inlining, pure
+# field-projection hoisting with shadowing, and projection parameter extension
+# ---------------------------------------------------------------------------
+
+
+def suite_waist_field_hoist() -> None:
+    extra = ["-I", str(FIX / "waist-field-hoist")]
+
+    def block_call_count(clif: Path, function_suffix: str, target_suffix: str) -> int:
+        body = ir_bounds_function_block(clif, function_suffix)
+        fnmap: dict[str, str] = {}
+        for match in re.finditer(r"(?m)^\s*(fn\d+)\s*=\s*%([^\s]+)\s+sig", body):
+            fnmap[match.group(1)] = match.group(2)
+        count = 0
+        for match in re.finditer(r"(?m)^\s*(?:v\d+\s*=\s*)?call\s+(fn\d+)\(", body):
+            target = fnmap.get(match.group(1), "")
+            if target.split("$$")[-1] == target_suffix:
+                count += 1
+        return count
+
+    vp_clif, vp_bin, _ = expect_run(
+        "waist-field-hoist/value_position.talma", "wfh-value-position",
+        rc=0, stdout=b"vp ok\n", extra=extra, count=False,
+    )
+    positive("wfh-value-position-output")
+    require(block_call_count(vp_clif, "useBox", "zqGet") == 0,
+            "wfh value-position: checked accessor call remained at a value position")
+    positive("wfh-value-position-inline")
+    require(block_call_count(vp_clif, "useBox", "MkZqBoxLen") == 1
+            and block_call_count(vp_clif, "useBox", "MkZqBoxData") == 1,
+            "wfh field-projection counts are not one entry binding each")
+    positive("wfh-field-projection-count")
+
+    sh_clif, sh_bin, _ = expect_run(
+        "waist-field-hoist/shadow_handle.talma", "wfh-shadow-handle",
+        rc=0, stdout=b"shadow ok\n", extra=extra, count=False,
+    )
+    positive("wfh-shadow-handle-output")
+    require(block_call_count(sh_clif, "shadowBox", "MkZqBoxLen") >= 2
+            and block_call_count(sh_clif, "shadowBox", "MkZqBoxData") >= 2,
+            "wfh shadow-handle: inner shadowed handle did not receive a fresh read")
+    positive("wfh-shadow-handle-fresh-read")
+
+    nf_clif, nf_bin, _ = expect_run(
+        "waist-field-hoist/narrow_first.talma", "wfh-narrow-first",
+        rc=0, stdout=b"narrow ok\n", extra=extra, count=False,
+    )
+    positive("wfh-narrow-first-output")
+    require(block_call_count(nf_clif, "narrowCall", "zqGetUpper") >= 1,
+            "wfh narrow-first: F090 restriction was not preserved")
+    positive("wfh-narrow-first-skip")
+
+    cb_clif, cb_bin, _ = expect_run(
+        "waist-field-hoist/canary_boundary.talma", "wfh-canary-boundary",
+        rc=0, stdout=b"canary ok\n", extra=extra, count=False,
+    )
+    positive("wfh-canary-boundary")
+
+    for relative, label in (
+        ("waist-field-hoist/trap_oob.talma", "wfh-trap-oob"),
+        ("waist-field-hoist/narrow_trap.talma", "wfh-narrow-trap"),
+    ):
+        expect_run(relative, label, rc=136, extra=extra, count=False)
+        positive(label)
+
+    sb_clif, sb_bin = compile_fixture(
+        "waist-field-hoist/store_before_trap.talma", "wfh-store-before-trap",
+        extra=extra,
+    )
+    assert sb_bin is not None
+    store_path = SCRATCH / "wfh-store-before-trap.bin"
+    if store_path.exists():
+        store_path.unlink()
+    sproc = run_command([str(sb_bin), str(store_path)])
+    sdata = store_path.read_bytes() if store_path.is_file() else b""
+    sfirst = int.from_bytes(sdata[:8], "little") if len(sdata) >= 8 else -1
+    require(sproc.returncode == 136 and sfirst == 4660,
+            f"wfh-store-before-trap: rc={sproc.returncode} stored={sfirst}")
+    positive("wfh-store-before-trap")
+
+    for label, binary in (
+        ("value-position", vp_bin),
+        ("shadow-handle", sh_bin),
+        ("narrow-first", nf_bin),
+        ("canary-boundary", cb_bin),
+    ):
+        valgrind_clean(binary, f"wfh-{label}")
+        positive(f"wfh-{label}-valgrind")
+
+    # Fire-on-fault: restore the direct-only guard-top shape skip; the value
+    # position call remains in CLIF while the binary still runs and matches.
+    vp_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(if (icmpEq (irbStCallerOk st) 1)",
+         "(if (iand (icmpEq (irbStCallerOk st) 1) (icmpEq direct 1))"),
+    ], "wfh-fault-vp-inline")
+    mclif, mbin = compile_fixture(
+        "waist-field-hoist/value_position.talma", "wfh-fault-vp-inline-run",
+        compiler=vp_mutant, extra=extra,
+    )
+    assert mbin is not None
+    mproc = run_command([str(mbin)])
+    rejected = (mproc.returncode == 0 and mproc.stdout == b"vp ok\n"
+                and block_call_count(mclif, "useBox", "zqGet") != 0)
+    require(rejected, "wfh-fault-vp-inline: mutant was accepted")
+    fault("wfh-fault-vp-inline")
+    print("restored wfh-fault-vp-inline: rejected")
+
+    # Fire-on-fault: disable pure field-projection collection; the accessor
+    # count in useBox exceeds one while behavior stays correct.
+    hoist_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(sliceEq (tVarNp a0) (tVarNl a0) hnp hnl)",
+         "(icmpEq 0 1)"),
+    ], "wfh-fault-projection-hoist")
+    mclif, mbin = compile_fixture(
+        "waist-field-hoist/value_position.talma", "wfh-fault-projection-hoist-run",
+        compiler=hoist_mutant, extra=extra,
+    )
+    assert mbin is not None
+    mproc = run_command([str(mbin)])
+    rejected = (mproc.returncode == 0 and mproc.stdout == b"vp ok\n"
+                and (block_call_count(mclif, "useBox", "MkZqBoxLen") != 1
+                     or block_call_count(mclif, "useBox", "MkZqBoxData") != 1))
+    require(rejected, "wfh-fault-projection-hoist: mutant was accepted")
+    fault("wfh-fault-projection-hoist")
+    print("restored wfh-fault-projection-hoist: rejected")
+
+    # Fire-on-fault: remove binder-shadow handling; the shadow fixture reads
+    # the outer handle's cached binding for the inner shadowed handle.
+    shadow_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(if (irbEnvContainsVar env np nl)",
+         "(if 0"),
+    ], "wfh-fault-shadow")
+    mclif, mbin = compile_fixture(
+        "waist-field-hoist/shadow_handle.talma", "wfh-fault-shadow-run",
+        compiler=shadow_mutant, extra=extra,
+    )
+    assert mbin is not None
+    mproc = run_command([str(mbin)])
+    rejected = mproc.returncode != 0 or mproc.stdout != b"shadow ok\n"
+    require(rejected, "wfh-fault-shadow: mutant was accepted")
+    fault("wfh-fault-shadow")
+    print(f"restored wfh-fault-shadow: rejected rc={mproc.returncode} stdout={mproc.stdout!r}")
+
+    # Fire-on-fault: swap the lifted guard trap and success arms; the
+    # in-bounds positive fixture then exits 136 instead of producing output.
+    guard_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "            (if (icmpEq trapTh 1)\n"
+         "                (tIf (tIfCond v) (tIfTh v) (tLet np nl (tIfEl v) b))",
+         "            (if (icmpEq trapTh 1)\n"
+         "                (tIf (tIfCond v) (tLet np nl (tIfEl v) b) (tIfTh v))"),
+    ], "wfh-fault-guard-order")
+    mclif, mbin = compile_fixture(
+        "waist-field-hoist/value_position.talma", "wfh-fault-guard-order-run",
+        compiler=guard_mutant, extra=extra,
+    )
+    assert mbin is not None
+    mproc = run_command([str(mbin)])
+    rejected = mproc.returncode != 0 or mproc.stdout != b"vp ok\n"
+    require(rejected, "wfh-fault-guard-order: mutant was accepted")
+    fault("wfh-fault-guard-order")
+    print(f"restored wfh-fault-guard-order: rejected rc={mproc.returncode}")
+
+    # Fire-on-fault: remove the F090 narrow-first restriction; the checked
+    # callee is inlined into narrowCall and assembly fails or behavior breaks.
+    narrow_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(if (ior (icmpEq tag (tagLong)) (icmpEq tag (tagPtr)))\n"
+         "                    1\n"
+         "                    0)",
+         "1"),
+    ], "wfh-fault-caller-first")
+    rejected = False
+    detail = ""
+    try:
+        mclif, mbin = compile_fixture(
+            "waist-field-hoist/narrow_first.talma", "wfh-fault-caller-first-run",
+            compiler=narrow_mutant, extra=extra,
+        )
+        if mbin is not None:
+            mproc = run_command([str(mbin)])
+            rejected = (mproc.returncode != 0 or mproc.stdout != b"narrow ok\n")
+            detail = f"rc={mproc.returncode} stdout={mproc.stdout!r}"
+    except BehaviorError as exc:
+        rejected = True
+        detail = str(exc)
+    require(rejected, "wfh-fault-caller-first: mutant was accepted")
+    fault("wfh-fault-caller-first")
+    print(f"restored wfh-fault-caller-first: rejected ({detail})")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -6956,6 +7151,7 @@ SUITES = (
     ("ir-bounds", suite_ir_bounds),
     ("waist-bulk-slice", suite_waist_bulk_slice),
     ("waist-checked-range", suite_waist_checked_range),
+    ("waist-field-hoist", suite_waist_field_hoist),
 )
 
 

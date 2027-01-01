@@ -1,6 +1,284 @@
 # Structural Callgrind attribution
 
-This document holds the current function-level attribution measured on the `0367fe3` tree and the superseded `46cc986`, `799af19`, and pre-#112 structural profiles kept below as historical evidence.
+This document holds the current function-level attribution measured on the `d93830f` tree and the superseded `0367fe3`, `46cc986`, `799af19`, and pre-#112 structural profiles kept below as historical evidence.
+
+## Current attribution at d93830f (tier waist-bulk-slice)
+
+This section reports the twelve-row attribution measured on
+`d93830f13786ab182c1104c099687a457f29ab10` (tier `waist-bulk-slice`) with
+the parent compiler built from that commit's seed. The measurement is
+diagnostic evidence, not a gate or timing threshold.
+
+### Disposition and provenance
+
+| item | value |
+|---|---|
+| repository commit | `d93830f13786ab182c1104c099687a457f29ab10` (tier `waist-bulk-slice`) |
+| seed | `current/frozen.clif`, 2,328,069 bytes, sha256 `901577e5a96e65aa29352fee7a2f5222ec1e16c598f2bd335405c6138a3adacb` |
+| compiler source | `current/src/compiler.talma`, sha256 `bb42e728e2d70461798b93bf5d095dc1fdcdabc7e54f29615a6be0dc069d03eb` |
+| pass source | `current/lib/cmp/bounds.talma`, sha256 `8fa33f4964f6c32cc1fbcff9d7506a5fdd57442fd736a7e5dcd6ba890fa48270` |
+| emit source | `current/lib/cmp/emit.talma`, sha256 `e96c63a1310be291cf5a08ce5a0d7a617ce0d481c7541fdc60c9e392c3051090` |
+| numeric library source | `collections/lib/std/num.talma`, sha256 `3b799c8841ef5867c1c61b54b3fb6dab843703033bf9d7bab196e7b5a8140e88` |
+| assembler | `assembler/target/release/talma_assembler`, 7,367,112 bytes, sha256 `ecdc90405b5d68b3f68a2446a33e508d9e678c0eb2be3719f5f05ccd12fb1223` |
+| compiler binary | built from `current/frozen.clif` with that assembler as `/tmp/wfh-attr/compiler`, 659,384 bytes, sha256 `de9528e73a08fce362d08b98de431b36cd896d137520edc3b3da76e75cbf1e64`; matches the auditor build hash |
+| rows measured | twelve: safe and raw Talma plus safe Rust and raw Rust for `json_filter 100000`, `expr_interp 500000`, `sort_map 200000` |
+| reporting cut | symbol self share at least 5% of `PROGRAM TOTALS`, plus listed context rows and the separately measured libc `L` rows; inclusive rows overlap and are context only |
+| source, seed, workload changes in the attribution measurement | none |
+
+### Conditions and commands
+
+| item | value |
+|---|---|
+| session date | 2026-12-31 UTC |
+| host | `hakim-linux`, `Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores |
+| tool versions | rustc 1.99.1 (58cf8f9c3 2026-10-13); valgrind-3.28.1; callgrind_annotate-3.28.1; cc (Solus) 15.2.1 20260604; Python 3.14.11 |
+| scratch directory | `/tmp/wfh-attr` (ephemeral) |
+| normalized executable pathname | `/tmp/wfh-attr/norm/workload` (one pathname for every Callgrind run) |
+| compile caps | `RLIMIT_AS=4000000000` bytes via `ulimit -v 3906250` KiB; 60 s wall cap via `timeout 60`; no `RLIMIT_CPU` cap |
+| Callgrind caps | `RLIMIT_AS=32000000000` bytes via `ulimit -v 31250000` KiB; 120 s wall cap via `timeout 120`; no `RLIMIT_CPU` cap |
+| safe Talma build | `<compiler> -I stdlib/lib -I collections/lib <safe-workload-source>`; assemble and link with `cc` |
+| raw Talma build | `<compiler> -I stdlib/lib <raw-workload-source>`; assemble and link with `cc` |
+| safe/raw Rust build | `rustc -O` |
+| instrument | Callgrind guest `Ir`; `PROGRAM TOTALS` and self rows from `callgrind_annotate --threshold=100 --inclusive=no`; inclusive rows from `--inclusive=yes`; call tree and counts from `--tree=calling --threshold=100` |
+| two-run check | every row run twice from the same normalized pathname; run-1 and run-2 totals and self rows identical; native, run-1, and run-2 stdout hashes byte-equal |
+
+Compiler build commands:
+
+```sh
+ASM=assembler/target/release/talma_assembler
+( ulimit -v 3906250; timeout 60 "$ASM" current/frozen.clif /tmp/wfh-attr/compiler.o )
+( ulimit -v 3906250; timeout 60 cc -o /tmp/wfh-attr/compiler /tmp/wfh-attr/compiler.o )
+build_talma() { name=$1; src=$2; shift 2; \
+  ( ulimit -v 3906250; timeout 60 /tmp/wfh-attr/compiler "$@" "$src" > "/tmp/wfh-attr/bin/$name.clif" ) && \
+  ( ulimit -v 3906250; timeout 60 "$ASM" "/tmp/wfh-attr/bin/$name.clif" "/tmp/wfh-attr/bin/$name.o" ) && \
+  ( ulimit -v 3906250; timeout 60 cc -o "/tmp/wfh-attr/bin/$name" "/tmp/wfh-attr/bin/$name.o" ); }
+build_talma safe-json_filter benchmarks/workloads/json_filter/safe/json_filter.talma -I stdlib/lib -I collections/lib
+build_talma raw-json_filter benchmarks/workloads/json_filter/json_filter.talma -I stdlib/lib
+build_talma safe-expr_interp benchmarks/workloads/expr_interp/safe/expr_interp.talma -I stdlib/lib -I collections/lib
+build_talma raw-expr_interp benchmarks/workloads/expr_interp/expr_interp.talma -I stdlib/lib
+build_talma safe-sort_map benchmarks/workloads/sort_map/safe/sort_map.talma -I stdlib/lib -I collections/lib
+build_talma raw-sort_map benchmarks/workloads/sort_map/sort_map.talma -I stdlib/lib
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/wfh-attr/bin/safe-rs-json_filter benchmarks/workloads/json_filter/safe/json_filter.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/wfh-attr/bin/raw-rs-json_filter benchmarks/workloads/json_filter/json_filter.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/wfh-attr/bin/safe-rs-expr_interp benchmarks/workloads/expr_interp/safe/expr_interp.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/wfh-attr/bin/raw-rs-expr_interp benchmarks/workloads/expr_interp/expr_interp.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/wfh-attr/bin/safe-rs-sort_map benchmarks/workloads/sort_map/safe/sort_map.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/wfh-attr/bin/raw-rs-sort_map benchmarks/workloads/sort_map/sort_map.rs )
+```
+
+Callgrind commands, repeated for each of the twelve rows and two runs:
+
+```sh
+cp -p /tmp/wfh-attr/bin/<row> /tmp/wfh-attr/norm/workload
+( ulimit -v 31250000; timeout 120 \
+  valgrind --tool=callgrind --callgrind-out-file=/tmp/wfh-attr/cg/<row>-<run>.cg --quiet \
+  /tmp/wfh-attr/norm/workload <argv> > /tmp/wfh-attr/out/<row>-<run>.out )
+callgrind_annotate --threshold=100 --inclusive=no  /tmp/wfh-attr/cg/<row>-<run>.cg
+callgrind_annotate --threshold=100 --inclusive=yes /tmp/wfh-attr/cg/<row>-<run>.cg
+callgrind_annotate --tree=calling --threshold=100 /tmp/wfh-attr/cg/<row>-<run>.cg
+```
+
+Args: `json_filter 100000`, `expr_interp 500000`, `sort_map 200000`.
+
+### Totals and output parity
+
+| row | profile | size | Talma Ir | Rust Ir | Talma/Rust | Talma minus Rust | output sha256 |
+|---|---|---:|---:|---:|---:|---:|---|
+| `safe json_filter` | safe | 100000 | 183728040 | 90985786 | 2.0193x | 92742254 | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| `safe expr_interp` | safe | 500000 | 209154526 | 130992480 | 1.5967x | 78162046 | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` |
+| `safe sort_map` | safe | 200000 | 171620094 | 90736440 | 1.8914x | 80883654 | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` |
+| `raw json_filter` | raw | 100000 | 69659461 | 73011347 | 0.9541x | -3351886 | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| `raw expr_interp` | raw | 500000 | 127647173 | 102158942 | 1.2495x | 25488231 | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` |
+| `raw sort_map` | raw | 200000 | 63530808 | 64755268 | 0.9811x | -1224460 | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` |
+
+Cross-check against the auditor tables: every Talma row total is +3 Ir from
+the auditor value, and every Rust row is +12 Ir except safe Rust `json_filter`
+which is -2,172 Ir; the self rows including safe Rust `json_filter::main`
+90,662,532 Ir match the auditor table exactly. The differences are in loader
+and startup rows from the 27-character normalized pathname here versus the
+33-character auditor pathname; a rerun of safe Rust `json_filter` at a
+33-character pathname gave 90,987,968 Ir, +10 Ir from the auditor value.
+Combined residual safe gap on these measured totals is
+`92742254 + 78162046 + 80883654 = 251787954 Ir`; the auditor combined gap
+251,785,797 Ir differs by 2,157 Ir from the safe Rust `json_filter` startup
+row and is the threshold reference. No run-1/run-2 mismatch or output hash
+mismatch occurred.
+
+### Self rows at least 5% of row totals
+
+| row | symbol | self Ir | self share |
+|---|---|---:|---:|
+| `safe json_filter` | `jRec` | 47875617 | 26.06% |
+| `safe json_filter` | `bufSetRangeFrom` | 24500000 | 13.33% |
+| `safe json_filter` | `bufRangeEq` | 21000035 | 11.43% |
+| `safe json_filter` | `numFormatI64` | 18547611 | 10.10% |
+| `safe json_filter` | `numPutDigitsBack` | 16774410 | 9.13% |
+| `safe json_filter` | `jStrGo` | 15600000 | 8.49% |
+| `safe json_filter` | `genGo` | 14200017 | 7.73% |
+| `safe json_filter` | `__memcmp_avx2_movbe` | 12175248 | 6.63% |
+| `safe json_filter` | `__memcpy_avx_unaligned_erms` | 10200059 | 5.55% |
+| `safe expr_interp` | `execGo` | 156500028 | 74.83% |
+| `safe expr_interp` | `genGo` | 52500009 | 25.10% |
+| `safe sort_map` | `sortI64Sift` | 156166137 | 91.00% |
+
+Context rows below 5%: `safe sort_map` `runAll` 8,200,045 (4.78%),
+`sortI64Extract` 6,199,984 (3.61%), `sortI64Build` 900,019 (0.52%). Raw
+context rows at 5%: `raw json_filter` `jRec` 29,335,234, `appNum` 18,477,424,
+`jStrGo` 10,100,000, `genGo` 9,700,017; `raw expr_interp` `execGo` 95,500,016,
+`genGroup` 25,000,000, `genGo` 7,000,021; `raw sort_map` `extractGo` 54,166,539,
+`main` 9,216,994. Safe Rust: `json_filter::main` 90,662,532;
+`expr_interp::main` 130,666,919; `sort_map::sift` 84,110,266 and
+`sort_map::main` 6,300,232. Raw Rust: `main` 72,688,189, 101,833,561, 64,429,374.
+
+### Inclusive and call-tree context (overlapping, context only)
+
+- `safe json_filter`: `jRec` is called 100,000x from `jArrayGo` (`jArrayGo` self
+  2,700,018; inclusive edge 96,650,855) and calls `bufRangeEq` 600,000x (edge
+  33,175,238) and `jStrGo` 100,000x (15,600,000). `genGo` calls `numFormatI64`
+  500,000x (edge 35,321,817; inclusive row 35,322,021) and `bufSetRangeFrom`
+  700,000x (edge 34,700,000; inclusive row 34,700,000). `bufSetRangeFrom` self
+  24,500,000 calls `__memcpy_avx_unaligned_erms` 700,000x (self/inclusive
+  10,200,059). `bufRangeEq` self 21,000,035 calls `__memcmp_avx2_movbe` 600,001x
+  (self/inclusive 12,175,248; inclusive row 33,175,283). `numFormatI64` self
+  18,547,611 calls `numPutDigitsBack` 500,002x (16,774,410). `runAll` calls
+  `jArrayGo` 1x (99,350,873), `genGo` 1x (84,221,834), `emitOut` 1x (1,492).
+- `safe expr_interp`: `execGo` self 156,500,028 and `genGo` self 52,500,009 have
+  no separate callee rows; both are called 1x from `runAll` with inclusive edges
+  156,500,028 and 52,500,009. Checked `arrGet`/`arrPut` are inlined into `execGo`
+  and `genGo`; field accessor calls (`MkArrayLen`, `MkArrayData`) remain calls in
+  emitted CLIF.
+- `safe sort_map`: `sortI64Sift` self 156,166,137 is called 199,999x from
+  `sortI64Extract` (edge 146,833,050) and 100,000x from `sortI64Build` (edge
+  9,333,087); `runAll` self 8,200,045 calls `sortI64` 1x (163,266,187
+  inclusive), which calls `sortI64Extract` 1x (153,033,034) and `sortI64Build`
+  1x (10,233,106). `sortI64Sift` still calls `arrGet` in value positions at
+  `0367fe3`/`d93830f`; the assembler inliner exposes the repeated field loads in
+  machine code.
+
+### B rows (whole self rows of named library functions)
+
+`bufFindByte` is 0 in all three rows.
+
+| row | B self Ir | components |
+|---|---:|---|
+| `safe json_filter` | 80822255 | `bufSetRangeFrom` 24,500,000 + `bufRangeEq` 21,000,035 + `numFormatI64` 18,547,611 + `numPutDigitsBack` 16,774,410 + `numParseMagGo` 164 + `numParseI64Trap` 35 |
+| `safe expr_interp` | 475 | `numPutDigitsBack` 186 + `numFormatI64` 90 + `numParseMagGo` 164 + `numParseI64Trap` 35 |
+| `safe sort_map` | 667 | `numPutDigitsBack` 327 + `numFormatI64` 141 + `numParseMagGo` 164 + `numParseI64Trap` 35 |
+| **B total** | **80823397** | 32.10% of the combined residual safe gap; 87.15% of the `json_filter` gap |
+
+### L rows (workload-call external libc `memcpy`/`memcmp`/`memchr` self rows)
+
+| row | libc row | self Ir | calls | notes |
+|---|---|---:|---:|---|
+| `safe json_filter` | `__memcpy_avx_unaligned_erms` | 10200059 | 700000 | called from `bufSetRangeFrom` |
+| `safe json_filter` | `__memcmp_avx2_movbe` | 12175248 | 600001 | called from `bufRangeEq` |
+| `safe json_filter` | `memchr` | 0 | 0 | no `bufFindByte` calls in the three rows |
+| `safe expr_interp` | workload-call libc rows | 0 | 0 | loader startup `__memcpy_avx_unaligned_erms` 37 self excluded |
+| `safe sort_map` | workload-call libc rows | 0 | 0 | loader startup `__memcpy_avx_unaligned_erms` 37 self excluded |
+| **L total** | | **22375307** | | 8.89% of the combined residual safe gap |
+
+Loader startup rows (37 `__memcpy_avx_unaligned_erms` self in `expr_interp`
+and `sort_map`, and 12 loader ifunc-resolution `memchr`/`memcpy` self in all
+rows) are outside workload-call L.
+
+Historical R counterfactual from `0367fe3` (measured source-hoisting diagnostic
+in this document; not remeasured on `d93830f`): combined safe reduction
+61,679,338 Ir (`json_filter` 2,373,176; `expr_interp` 26,999,910; `sort_map`
+32,306,252). Applying those reductions to the `d93830f` gaps is a projection,
+not a measurement: combined 24.50%, `expr_interp` 34.54%, `sort_map` 39.94%,
+`json_filter` 2.56%. On `d93830f`, `execGo`, `genGo`, `sortI64Sift`,
+`sortI64Extract`, and `sortI64Build` self rows are unchanged from `0367fe3`;
+`json_filter` B rows changed under #120, so the `json_filter` R effect is not
+assumed.
+
+### Quiet-host confirmation at d93830f (child-only current record)
+
+The auditor ran `bash benchmarks/workloads/run.sh --out /tmp/talma-attr-120/wl/confirm.md`
+on 2026-12-31 UTC with 66.5 s wall. The quiet check passed with no process
+above 5% CPU at start; loadavg 0.13 1.16 0.81; CPU 5522.536 MHz; host
+`hakim-linux`, kernel 7.3.8-378.current, Ryzen 9 9950X3D, 32 cores; gcc
+15.2.1, clang 22.1.8, rustc 1.99.1, python 3.14.11; seed 2,328,069 bytes
+`901577e5...`; collections tree sha256
+`83d7735b80b09023ad25ab9a3985952d4ba08238f7fe2c13346d1832d5914530`; stdlib
+tree sha256 `9b3dd7e032a3398d11796bd36fb645a5b8726930308d1d792868890c2642ff27`;
+N=9 timed runs after one warm-up; compile cap 4 GB, benchmark cap 32 GB, 60 s
+per-process cap; empty-process floor 0.000863 s. Seven-way safe output parity
+and five-way raw output parity were byte-equal before timing. Largest-size safe
+medians: `literal_search` 0.038200 s vs safe Rust 0.086665 s (0.44x ahead),
+`dir_walk` 0.010173 s vs 0.011408 s (0.89x ahead), `json_filter` 0.124205 s vs
+0.053610 s (2.32x behind), `expr_interp` 0.098684 s vs 0.097886 s (1.01x
+behind), `sort_map` 0.322913 s vs 0.260703 s (1.24x behind). This confirms
+S-W4 behind 1.01x and S-W2 ahead 0.89x (near parity, still ahead); no label
+changes and no target marked met. This is a child-only current record with no
+parent-relative comparison; no pending quiet-host repeat for #120 is required
+by this measurement.
+
+### Instrument limits and falsifier
+
+Callgrind guest `Ir` includes process startup and input generation, changes the
+execution environment, and does not measure wall time, cache behavior, branch
+prediction, or RSS. Self rows exclude callees and include inlined accessors;
+whole-row B sums include non-guard work. One host, one session, two runs per
+side, and one normalized pathname for every row. The falsifier for this
+attribution is a repeat under the recorded conditions with a safe-row total
+differing by more than 1,000 Ir from these Talma values beyond normalized
+pathname length, a run-1/run-2 mismatch, a row output hash mismatch, or different
+self rows for the listed symbols.
+
+
+## waist-field-hoist tier outcome
+
+Tier `waist-field-hoist` adds one general typed core-IR mechanism in
+`current/lib/cmp/bounds.talma` above `cmp/emit`: value-position guard-top
+checked-callee inlining, structural pure field-projection hoisting over stable
+handle bindings with shadowing, `TVar` alias `TLet` elimination, identity-return
+checked-setter admission, and projection parameter extension for tail-recursive
+loops. The original function symbol and definition are preserved; no wrapper
+symbol, primitive, intrinsic, tag, type, recognizer, or workload-specific helper
+is added. F096 cleanup removes the unused `wbsBiMemchr` constant and the
+scan-recognition header comment. The pass stays inside the existing
+`irbAnyTopGuard` branch; compiler source and raw workload CLIF are byte-identical
+to the parent.
+
+Fixed point: `clif_A == clif_B == clif_C == current/frozen.clif` (2,471,864
+bytes, sha256 `c28730779852414634bd1e898e9678525b77594445d549fa08b1008e9e96140f`).
+
+Ten-row smallest-size Callgrind preflight (parent compiler built from
+`tier/waist-bulk-slice` seed `901577e5...`, child compiler from the new seed;
+one normalized pathname `/tmp/wfh-preflight/norm/workload`, two runs per side,
+byte-equal native/run-1/run-2 outputs, compile cap 4 GB, Callgrind cap 32 GB,
+120 s wall timeout, no `RLIMIT_CPU`; instrument Callgrind guest `Ir`,
+`PROGRAM TOTALS` from `callgrind_annotate --threshold=100 --inclusive=no`):
+
+| row | profile | parent total Ir | child total Ir | delta Ir | relative | output sha256 |
+|---|---|---:|---:|---:|---:|---|
+| `literal_search` 16000000 | raw | 198463925 | 198463925 | 0 | +0.0000% | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` |
+| `dir_walk` 1024 | raw | 795746 | 795746 | 0 | +0.0000% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |
+| `json_filter` 100000 | raw | 69659458 | 69659458 | 0 | +0.0000% | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| `expr_interp` 500000 | raw | 127647170 | 127647170 | 0 | +0.0000% | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` |
+| `sort_map` 200000 | raw | 63530805 | 63530805 | 0 | +0.0000% | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` |
+| `literal_search` 16000000 | safe | 19799945 | 19780018 | -19927 | -0.1006% | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` |
+| `dir_walk` 1024 | safe | 1442889 | 1433190 | -9699 | -0.6722% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |
+| `json_filter` 100000 | safe | 183728037 | 180751511 | -2976526 | -1.6201% | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| `expr_interp` 500000 | safe | 209154523 | 182154534 | -26999989 | -12.9091% | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` |
+| `sort_map` 200000 | safe | 171620091 | 140213844 | -31406247 | -18.2999% | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` |
+
+Threshold check: combined three safe rows reduce 61,382,762 Ir against the
+predeclared 40,000,000 Ir minimum (15.89% of the 251,785,797 Ir residual gap;
+64.85% of the historical 61,679,338 Ir R upper bound); safe `expr_interp`
+reduces 26,999,989 Ir against 15,000,000; safe `sort_map` reduces 31,406,247 Ir
+against 20,000,000; safe `json_filter` reduces 2,976,526 Ir against 1,000,000.
+Every raw row is delta 0, every safe row is non-increasing, and all run-1/run-2
+totals and outputs are identical. The mechanism fires on value-position checked
+accessor calls (`useBox` zqGet calls to 0, field accessor bindings to one each),
+shadowed inner handle reads, and tail-loop parameter caching; narrow-first
+callers remain skipped by `irbCallerFirstParamOk`. Instrument limits and
+falsifier: Callgrind guest `Ir` includes process startup and input generation,
+does not measure wall time, cache behavior, branch prediction, or RSS, and
+Valgrind changes the execution environment; the falsifier is a repeat under the
+recorded conditions showing any raw delta, any safe regression, any threshold
+miss, non-identical runs, byte-unequal output, or fixed-point/engine/parity/
+behavior failure.
 
 ## B/L counterfactual for waist-bulk-slice (STOP)
 

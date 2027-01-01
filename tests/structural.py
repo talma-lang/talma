@@ -1640,6 +1640,12 @@ def check_license(root: Path = ROOT) -> None:
     )
 
 
+def check_waist_field_hoist_cleanup(text: str, label: str = "waist-field-hoist cleanup") -> None:
+    for banned in ("wbsBiMemchr", "checked scan"):
+        if banned in text:
+            raise StructuralError(f"{label}: bounds.talma retains {banned}")
+
+
 def check_documents(root: Path = ROOT) -> None:
     required = (
         "README.md",
@@ -2358,6 +2364,19 @@ def main() -> int:
         check_license_text,
         (ROOT / "LICENSE").read_text(encoding="utf-8"),
         (ROOT / "README.md").read_text(encoding="utf-8").replace("AGPL-3.0-only", "missing", 1),
+    )
+    bounds_text = (ROOT / "current" / "lib" / "cmp" / "bounds.talma").read_text(encoding="utf-8")
+    check_waist_field_hoist_cleanup(bounds_text)
+    positive()
+    faults += expect_fault(
+        "waist field hoist cleanup constant",
+        check_waist_field_hoist_cleanup,
+        bounds_text + "\n(bytes wbsBiMemchr \"memchr\\0\")\n",
+    )
+    faults += expect_fault(
+        "waist field hoist cleanup comment",
+        check_waist_field_hoist_cleanup,
+        bounds_text + "\n;   * checked scan: retained comment\n",
     )
 
     count_file = SCRATCH / "fault-counts"
