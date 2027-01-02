@@ -445,8 +445,11 @@ so the no-runtime rule in `docs/OWNERSHIP_ROOT_DROP.md` holds.
 
 | entry record | module source-operation witness | entry-bound witness | effect bound |
 |---|---|---|---|
-| ordinary `main` in an unmarked module | none | scoped `raw` for the fixed `argv` argument of `argIntoBuffer` only | `{pure, trap, read, write, alloc, io, raw}`; `block` excluded |
-| audio RT entry (section 5.1) | none if in an unmarked module | none | `{pure, trap, read, write}`; `alloc`, `io`, `block`, `raw` excluded |
+| ordinary `main` in an unmarked module | none | scoped `raw` for the fixed `argv` argument of `argIntoBuffer` only | `{trap, read, write, alloc, io, raw}`; `block` excluded |
+| audio RT entry (section 5.1) | none if in an unmarked module | none | `{trap, read, write}`; `alloc`, `io`, `block`, `raw` excluded |
+
+Entry bounds are canonical non-pure closed rows; `pure` is not a member. A
+`{pure}` entry row satisfies either bound by the `{pure} <= r` subsumption rule.
 
 Ordinary `main` entry: the `alloc`, `io`, and `raw` atoms are admitted at the
 ordinary-entry bound because checked library wrappers perform allocation, IO,
@@ -581,8 +584,10 @@ requirement with a named consumer.
 ### 5.1 Entry bound
 
 Decision: the future audio RT probe entry has the capability and effect bound
-`{pure, trap, read, write}`. Atoms `alloc`, `io`, and `block` are excluded.
-`raw` is excluded. `trap` is allowed under the fixed trap-path policy: a trap
+`{trap, read, write}` as a canonical non-pure closed row; `pure` is not a bound
+member and a `{pure}` entry row satisfies the bound by the `{pure} <= r`
+subsumption rule. Atoms `alloc`, `io`, and `block` are excluded. `raw` is
+excluded. `trap` is allowed under the fixed trap-path policy: a trap
 is a noreturn process exit at exit 136 or exit 137, no owned-token drop is
 required on a trap path, and tokens live at halt are not a leak. A later
 requirement for a trap-free inner loop can tighten the bound to exclude `trap`

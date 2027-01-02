@@ -273,9 +273,11 @@ Capability witnesses gate module implementation operations. An unmarked module
 has no source-operation witness but may call pointer-free trusted wrappers;
 their effect summaries propagate into the caller row and are checked at the
 entry bound. The ordinary `main` entry bound is
-`{pure, trap, read, write, alloc, io, raw}` excluding `block`, with a scoped
-entry-boundary `raw` witness only for `argIntoBuffer`'s fixed `argv` argument;
-no general `raw` or source-operation witness is granted to an unmarked module.
+`{trap, read, write, alloc, io, raw}` excluding `block`, with `pure` not a
+bound member (a `{pure}` entry row satisfies the bound by subsumption) and a
+scoped entry-boundary `raw` witness only for `argIntoBuffer`'s fixed `argv`
+argument; no general `raw` or source-operation witness is granted to an
+unmarked module.
 
 The waist typed IR contract in the design record fixes explicit scalar widths;
 checked-versus-raw memory operations with widths; calls and tail calls with
