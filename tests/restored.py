@@ -3360,14 +3360,16 @@ def suite_tvec() -> None:
                 (if (icmpEq (k44IsLitZero th) 1)
                     (if (icmpEq (tagOf el) (tagTLet))
                         (let masked (tLetVal el)
-                          (if (icmpNe (k44MaskedInfo masked) 0)
-                              (let inner (tLetBody el)
-                                (if (icmpEq (tagOf inner) (tagTLet))
-                                    (let store (tLetVal inner)
-                                      (iand (k44CondExact cond params)
-                                            (k44StoreAddrExact store params)))
-                                    0))
-                              0))
+                          (let mi (k44MaskedInfo masked)
+                            (if (icmpEq mi 0)
+                                0
+                                (let _ (free mi)
+                                  (let inner (tLetBody el)
+                                    (if (icmpEq (tagOf inner) (tagTLet))
+                                        (let store (tLetVal inner)
+                                          (iand (k44CondExact cond params)
+                                                (k44StoreAddrExact store params)))
+                                        0))))))
                         0)
                     0))))
           0)
@@ -5957,7 +5959,7 @@ def suite_f080() -> None:
           "                                                   (listNew 4)\n"
           "                                                   0\n"
           "                                                   (listLen fnRefs)\n"
-          "                                                   paramSigs 0)")],
+          "                                                   paramSigs owner)")],
         "f080/capture_indirect.talma", expected_rc=0, expected_stdout=b"ok\n",
     )
 
@@ -9485,12 +9487,12 @@ def lp_parent_state() -> dict:
             f"loader-pair-lifetime: loader-pair ledger row changed: {row[2:4]}")
     last_row = rows[-1]
     require(last_row[0] == "compiler-lifetime-emit-structures"
-            and last_row[2] == "2512810" and last_row[3] ==
-            "003a70328afad589c5a7684cd0999b739813d5b6faef2455073a4a50d68d4cdf",
+            and last_row[2] == "2512989" and last_row[3] ==
+            "beccedf54c09be83949f33d657bc9942a467d60ac48e920e1f0dce49ec3a2d75",
             f"loader-pair-lifetime: current ledger row changed: {last_row[0:4]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2512810 and digest(seed_bytes) ==
-            "003a70328afad589c5a7684cd0999b739813d5b6faef2455073a4a50d68d4cdf",
+    require(len(seed_bytes) == 2512989 and digest(seed_bytes) ==
+            "beccedf54c09be83949f33d657bc9942a467d60ac48e920e1f0dce49ec3a2d75",
             "loader-pair-lifetime: current seed mismatch")
     require(index >= 1, "loader-pair-lifetime: ledger row has no parent tier row")
     parent_row = rows[index - 1]
@@ -9688,7 +9690,7 @@ def suite_loader_pair_lifetime() -> None:
             "0625d0216d9f8730f23c367810a6363a6de667dabfb9f239382d105183784575",
             "loader-pair-lifetime: parent driver CLIF changed")
     require(digest(child_driver_clif.read_bytes()) ==
-            "a8f2f95e1860a9a7fbe810c09e9e4b7a92f6f324636a26b4148be62288f1c227",
+            "156585d5ff75542a0aa455902bfc3ae28520120c169bcf4435a24b28fc164283",
             "loader-pair-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "lp-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()
@@ -9935,13 +9937,13 @@ def se_parent_state() -> dict:
     row = rows[-1]
     require(row[0] == "compiler-lifetime-emit-structures"
             and row[1] == "compiler-lifetime-loader-pairs"
-            and row[2] == "2512810"
-            and row[3] == "003a70328afad589c5a7684cd0999b739813d5b6faef2455073a4a50d68d4cdf"
+            and row[2] == "2512989"
+            and row[3] == "beccedf54c09be83949f33d657bc9942a467d60ac48e920e1f0dce49ec3a2d75"
             and row[4] == "current/lib/cmp/emit.talma",
             f"emit-structure-lifetime: current ledger row changed: {row[:5]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2512810 and digest(seed_bytes) ==
-            "003a70328afad589c5a7684cd0999b739813d5b6faef2455073a4a50d68d4cdf",
+    require(len(seed_bytes) == 2512989 and digest(seed_bytes) ==
+            "beccedf54c09be83949f33d657bc9942a467d60ac48e920e1f0dce49ec3a2d75",
             "emit-structure-lifetime: current seed mismatch")
     matches = [i for i, item in enumerate(rows) if item[0] == "compiler-lifetime-loader-pairs"]
     require(len(matches) == 1, "emit-structure-lifetime: ledger has no unique parent row")
@@ -10082,7 +10084,7 @@ def suite_emit_structure_lifetime() -> None:
             "6a0817f621320f88a63334257951c25b3d6f360617d735bb6a371f3f21d71d11",
             "emit-structure-lifetime: loader source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "emit.talma").read_bytes()) ==
-            "ab16b41e561aa110d7e7d911d382e47ae8f189f244170b61a89d65145e7f1a6d",
+            "f31d842242489c1b1930b99d3a29c8b0996a2b1f8be4c51e4b1f8eba1fdedd70",
             "emit-structure-lifetime: child emit source hash changed")
     child_emit_text = (ROOT / "current" / "lib" / "cmp" / "emit.talma").read_text(encoding="utf-8")
     require("(export cwBuf cwMake cwRelease emitProgram emitTargetMarker)" in child_emit_text,
@@ -10192,6 +10194,39 @@ def suite_emit_structure_lifetime() -> None:
             "emit-structure-lifetime: positive two-run allocation/output mismatch")
     positive("se-positive-interposer")
 
+    # Structural tuple consumers k49nMulOk and k44VecEligible must not leave
+    # stage 2 structural tuples live; stage 6 graph-owned raw scratch symbols
+    # on vec_c13_k300 remain recorded and are allowed.
+    for relative, expected_live in (
+        ("h2-num-inline/num_accum_positive.talma", {}),
+        ("vector_fill/vec_c13_k300.talma", {
+            "D$$cmp_2femit$$k44AccStepTerm": (1, 16),
+            "D$$cmp_2femit$$k44AppendArg": (1, 32),
+        }),
+    ):
+        safe_tag = relative.replace("/", "-")
+        parent_struct_clif, _ = compile_source(
+            fixture(relative), f"se-struct-parent-{safe_tag}",
+            compiler=parent_compiler, lib=parent_lib, link=False,
+        )
+        child_struct_clif, _ = compile_source(
+            fixture(relative), f"se-struct-child-{safe_tag}",
+            compiler=COMPILER, lib=ROOT / "current" / "lib", link=False,
+        )
+        require(parent_struct_clif.read_bytes() == child_struct_clif.read_bytes(),
+                f"emit-structure-lifetime: structural fixture CLIF differ: {relative}")
+        struct_run, struct_totals = cl_interposed_run([
+            str(COMPILER), "-I", "current/lib", str(fixture(relative)),
+        ], f"se-struct-{safe_tag}")
+        require(struct_run.returncode == 0
+                and struct_totals["invalid_free"] == 0
+                and struct_totals["double_free"] == 0,
+                f"emit-structure-lifetime: structural fixture counters {relative}: {struct_totals}")
+        sites = se_site_live_symbols(COMPILER, SCRATCH / f"cl-report-se-struct-{safe_tag}")
+        require(sites == expected_live,
+                f"emit-structure-lifetime: structural live emit sites changed for {relative}: {sites}")
+    positive("se-structural-tuple-consumers")
+
     # Error diagnostic parity.
     p_err = compile_proc("emit-structure/error.talma", compiler=parent_compiler, lib=parent_lib)
     c_err = compile_proc("emit-structure/error.talma")
@@ -10206,8 +10241,10 @@ def suite_emit_structure_lifetime() -> None:
     positive("se-error-diagnostic-parity")
 
     # Fixed-probe interposer arm: parent 9,044 / 321,560 to child 8,797 /
-    # 314,504 (247 stage 2 cells / 7,056 bytes; registry adds 59 mallocs /
-    # 4,904 requested bytes and 59 frees, net live zero).
+    # 314,504 (247 stage 2 cells / 7,056 bytes; requested delta +4,904 =
+    # 59 registry mallocs / 4,664 bytes (29 lists * 152 + one 256-byte growth
+    # backing) plus 240 bytes from widening 30 emitCtx cells 96 -> 104, with
+    # 59 registry frees, net live zero).
     parent_probe, parent_totals = cl_probe_run(parent_compiler, "se-probe-parent")
     child_probe, child_totals = cl_probe_run(COMPILER, "se-probe-child")
     require(parent_probe.stdout == child_probe.stdout,
@@ -10271,9 +10308,9 @@ def suite_emit_structure_lifetime() -> None:
             and digest(parent_driver_clif.read_bytes()) ==
             "971b205daa4123ed0ae7bcc8226d97b1b433396bb38748063369c71f05a202b5",
             "emit-structure-lifetime: parent driver CLIF changed")
-    require(child_driver_clif.stat().st_size == 2513069
+    require(child_driver_clif.stat().st_size == 2513248
             and digest(child_driver_clif.read_bytes()) ==
-            "a8f2f95e1860a9a7fbe810c09e9e4b7a92f6f324636a26b4148be62288f1c227",
+            "156585d5ff75542a0aa455902bfc3ae28520120c169bcf4435a24b28fc164283",
             "emit-structure-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "se-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()

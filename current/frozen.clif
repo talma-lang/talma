@@ -13245,8 +13245,10 @@ block2:
 function %D$$cmp_2femit$$k49nMulOk(i64, i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 tail
     fn0 = %D$$cmp_2femit$$k44MulInfo sig0
-    sig1 = (i64, i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2fbase$$sliceEq sig1
+    sig1 = (i64) -> i64 system_v
+    fn1 = %free sig1
+    sig2 = (i64, i64, i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fbase$$sliceEq sig2
 block0(v0: i64, v1: i64, v2: i64):
     v3 = call fn0(v0)
     v4 = iconst.i64 0
@@ -13259,19 +13261,20 @@ block1:
 block2:
     v8 = load.i64 v3
     v9 = load.i64 v3+8
-    v10 = call fn1(v8, v9, v1, v2)
-    v11 = load.i64 v3+16
-    v12 = iconst.i64 10
-    v13 = icmp eq v11, v12
-    v14 = sextend.i64 v13
-    v15 = band v10, v14
-    brif v15, block3, block4
+    v10 = load.i64 v3+16
+    v11 = call fn1(v3)
+    v12 = call fn2(v8, v9, v1, v2)
+    v13 = iconst.i64 10
+    v14 = icmp eq v10, v13
+    v15 = sextend.i64 v14
+    v16 = band v12, v15
+    brif v16, block3, block4
 block3:
-    v16 = iconst.i64 1
-    return v16
-block4:
-    v17 = iconst.i64 0
+    v17 = iconst.i64 1
     return v17
+block4:
+    v18 = iconst.i64 0
+    return v18
 }
 
 function %D$$cmp_2femit$$k49nAccArgOk(i64, i64, i64, i64, i64) -> i64 tail {
@@ -20210,13 +20213,15 @@ function %D$$cmp_2femit$$k44VecEligible(i64, i64, i64, i64) -> i64 tail {
     sig7 = (i64) -> i64 tail
     fn7 = %D$$cmp_2femit$$k44MaskedInfo sig7
     sig8 = (i64) -> i64 tail
-    fn8 = %v$$cmp_2ftypes$$TLetBody sig8
-    sig9 = (i64, i64) -> i64 tail
-    fn9 = %D$$cmp_2femit$$k44CondExact sig9
-    sig10 = (i64, i64) -> i64 tail
-    fn10 = %D$$cmp_2femit$$k44StoreAddrExact sig10
-    sig11 = (i64) -> i64 tail
-    fn11 = %talmaDropT$$cmp_2ftypes$$Term sig11
+    fn8 = %talmaDropT$$cmp_2ftypes$$Term sig8
+    sig9 = (i64) -> i64 system_v
+    fn9 = %free sig9
+    sig10 = (i64) -> i64 tail
+    fn10 = %v$$cmp_2ftypes$$TLetBody sig10
+    sig11 = (i64, i64) -> i64 tail
+    fn11 = %D$$cmp_2femit$$k44CondExact sig11
+    sig12 = (i64, i64) -> i64 tail
+    fn12 = %D$$cmp_2femit$$k44StoreAddrExact sig12
 block0(v0: i64, v1: i64, v2: i64, v3: i64):
     v4 = iconst.i64 3
     v5 = icmp eq v2, v4
@@ -20254,47 +20259,49 @@ block5:
 block7:
     v30 = call fn6(v20)
     v31 = call fn7(v30)
-    v32 = iconst.i64 0
-    v33 = icmp ne v31, v32
-    v34 = sextend.i64 v33
-    brif v34, block9, block10
+    v32 = call fn8(v30)
+    v33 = iconst.i64 0
+    v34 = icmp eq v31, v33
+    v35 = sextend.i64 v34
+    brif v35, block9, block10
 block9:
-    v35 = call fn8(v20)
-    v36 = call fn5(v35)
-    v37 = call fn4(v36)
-    v38 = iconst.i64 2
-    v39 = icmp eq v37, v38
-    v40 = sextend.i64 v39
-    brif v40, block11, block12
-block11:
-    v41 = call fn6(v35)
-    v42 = call fn9(v18, v1)
-    v43 = call fn10(v41, v1)
-    v44 = band v42, v43
-    return v44
-block12:
-    v45 = iconst.i64 0
-    v46 = call fn11(v18)
-    return v45
+    v36 = iconst.i64 0
+    v37 = call fn8(v18)
+    return v36
 block10:
-    v47 = iconst.i64 0
-    v48 = call fn11(v18)
-    return v47
-block8:
+    v38 = call fn9(v31)
+    v39 = call fn10(v20)
+    v40 = call fn5(v39)
+    v41 = call fn4(v40)
+    v42 = iconst.i64 2
+    v43 = icmp eq v41, v42
+    v44 = sextend.i64 v43
+    brif v44, block11, block12
+block11:
+    v45 = call fn6(v39)
+    v46 = call fn11(v18, v1)
+    v47 = call fn12(v45, v1)
+    v48 = band v46, v47
+    return v48
+block12:
     v49 = iconst.i64 0
-    v50 = call fn11(v18)
+    v50 = call fn8(v18)
     return v49
-block6:
+block8:
     v51 = iconst.i64 0
-    v52 = call fn11(v20)
-    v53 = call fn11(v18)
+    v52 = call fn8(v18)
     return v51
+block6:
+    v53 = iconst.i64 0
+    v54 = call fn8(v20)
+    v55 = call fn8(v18)
+    return v53
 block4:
-    v54 = iconst.i64 0
-    return v54
+    v56 = iconst.i64 0
+    return v56
 block2:
-    v55 = iconst.i64 0
-    return v55
+    v57 = iconst.i64 0
+    return v57
 }
 
 function %D$$cmp_2femit$$k44WriteLaneList(i64, i64, i64, i64) -> i64 tail {

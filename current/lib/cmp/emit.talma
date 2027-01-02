@@ -1689,10 +1689,14 @@
   (let info (k44MulInfo t)
     (if (icmpEq info 0)
         0
-        (if (iand (sliceEq (getField info 0) (getField info 1) accnp accnl)
-                  (icmpEq (getField info 2) 10))
-            1
-            0))))
+        (let np (getField info 0)
+          (let nl (getField info 1)
+            (let k (getField info 2)
+              (let _ (free info)
+                (if (iand (sliceEq np nl accnp accnl)
+                          (icmpEq k 10))
+                    1
+                    0))))))))
 
 (defn k49nAccArgOk ((t i64) (accnp i64) (accnl i64)
                     (bnp i64) (bnl i64)) i64
@@ -3903,14 +3907,16 @@
                 (if (icmpEq (k44IsLitZero th) 1)
                     (if (icmpEq (tagOf el) (tagTLet))
                         (let masked (tLetVal el)
-                          (if (icmpNe (k44MaskedInfo masked) 0)
-                              (let inner (tLetBody el)
-                                (if (icmpEq (tagOf inner) (tagTLet))
-                                    (let store (tLetVal inner)
-                                      (iand (k44CondExact cond params)
-                                            (k44StoreAddrExact store params)))
-                                    0))
-                              0))
+                          (let mi (k44MaskedInfo masked)
+                            (if (icmpEq mi 0)
+                                0
+                                (let _ (free mi)
+                                  (let inner (tLetBody el)
+                                    (if (icmpEq (tagOf inner) (tagTLet))
+                                        (let store (tLetVal inner)
+                                          (iand (k44CondExact cond params)
+                                                (k44StoreAddrExact store params)))
+                                        0))))))
                         0)
                     0))))
           0)
