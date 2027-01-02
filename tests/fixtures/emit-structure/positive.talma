@@ -1,0 +1,64 @@
+; emit-structure-lifetime positive fixture: exercises stage 2 emit
+; phase-local structures: nameref tuples (calls and addrOf data), env/ctx
+; extension and shadowing, self-tail loop conversion, transient arg/loop/
+; tuple arrays, closure capture, tiny lookup pairs (FnType indirect call and
+; let-bound callable alias), and the jNumGo range-check structural analysis
+; tuple path. Expected stdout is "emit structure ok\n" and exit 0.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(bytes msg "emit structure ok\n")
+(bytes table "xy\0")
+(data Pair (MkPair (a i64) (b i64)))
+
+(defn leafAdd ((x i64) (y i64)) i64 (iadd x y))
+
+(defn sumLoop ((n i64) (acc i64)) i64
+  (if (icmpEq n 0)
+      acc
+      (sumLoop (isub n 1) (iadd acc n))))
+
+(defn apply1 ((f (FnType (i64) i64)) (x i64)) i64 (f x))
+
+(defn jNumGo ((x i64)) i64
+  (if (iand (icmpGe x 0) (icmpLe x 9)) 1 0))
+
+(defn shadowLet ((x i64)) i64
+  (let x (iadd x 1)
+    (let t (tuple x 2)
+      (let (a b) t
+        (let a (iadd a b)
+          a)))))
+
+(defn dataAddr () i64
+  (iadd (loadI8 (addrOf table)) 0))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let p (malloc 16)
+    (let _ (storeI64 3 p)
+      (let q (mkPair (loadI64 p) 4)
+        (let _ (free p)
+          (let t (tuple 9 4)
+            (let h (fn ((v i64)) i64 (iadd v (leafAdd 4 5)))
+              (let h2 h
+                (let r1 (apply1 h 6)
+                  (let r2 (sumLoop 5 0)
+                    (let r3 (shadowLet 3)
+                      (let r4 (jNumGo 7)
+                        (let r5 (apply1 h2 1)
+                          (let r6 (dataAddr)
+                            (let r7 (match q
+                                      ((MkPair a b) (iadd a b))
+                                      (_ 0))
+                              (let r8 (getField t 1)
+                                (let ok (iand (icmpEq r1 15)
+                                          (iand (icmpEq r2 15)
+                                            (iand (icmpEq r3 6)
+                                              (iand (icmpEq r4 1)
+                                                (iand (icmpEq r5 10)
+                                                  (iand (icmpEq r6 120)
+                                                    (iand (icmpEq r7 7)
+                                                          (icmpEq r8 4))))))))
+                                  (let _ (write 1 (addrOf msg) 18)
+                                    (if ok (exit 0) (exit 2))))))))))))))))))))

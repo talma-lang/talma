@@ -1,0 +1,5 @@
+; emit-structure-lifetime error fixture: duplicate local name diagnostic parity.
+(data Pair (MkPair (a i64)))
+(defn dup ((x i64)) i64 x)
+(defn dup ((y i64)) i64 y)
+(defn main () i32 0)

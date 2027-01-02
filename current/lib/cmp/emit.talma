@@ -7,6 +7,33 @@
 (extern "free"    ((p ptr))                    ptr)
 (bytes errUnresolvedIndirectSig "unresolved indirect-call signature\0")
 
+; Emit phase-local owner registry helpers. Each fresh stage 2 cell or array
+; created during one emitFunction is recorded once in a per-function list and
+; released once after the function body emit finishes. The registry list state
+; cell and final backing block are freed within the same emitFunction; net live
+; is zero. Release reads only the recorded handle by value and never
+; dereferences the freed cell.
+(defn emitOwnerPush ((owner i64) (x i64)) i64
+  (listPush owner x))
+
+(defn emitFreeOwnedGo ((lst i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet lst i)
+        (let _ (free e)
+          (emitFreeOwnedGo lst (iadd i 1) n)))))
+
+(defn emitFreeOwned ((lst i64)) i64
+  (let n (listLen lst)
+    (let _ (emitFreeOwnedGo lst 0 n)
+      (let data (listData lst)
+        (let _ (free data)
+          (let _ (free lst)
+            0))))))
+
+(defn emitFreeNonNull ((p i64)) i64
+  (if (icmpNe p 0) (free p) 0))
+
 
 
 
@@ -402,10 +429,12 @@
             (namerefFindGo lst np nl (iadd i 1) n)))))
 
 
-(defn namerefAdd ((lst i64) (np i64) (nl i64)) i64
+(defn namerefAdd ((lst i64) (owner i64) (np i64) (nl i64)) i64
   (if (icmpGe (namerefFind lst np nl) 0)
       lst
-      (listPush lst (nameref np nl))))
+      (let r (nameref np nl)
+        (let _ (emitOwnerPush owner r)
+          (listPush lst r)))))
 
 
 ; Walk a Term, accumulating fn and data refs in the stable list
@@ -416,66 +445,66 @@
 ; collectRefsLet / collectRefsIf / collectRefsSwitch / collectRefsCall /
 ; collectRefsTuple in T6. The default _ arm is mandatory at T7 (every
 ; Term variant is enumerated above; the arm is runtime-unreachable).
-(defn collectRefs ((t Term) (fns i64) (data i64)) i64
+(defn collectRefs ((t Term) (fns i64) (data i64) (owner i64)) i64
   (match t
     ((TLitInt _)        0)
     ((TVar _ _)         0)
     ((TLet _ _ val body)
-      (let _ (collectRefs val fns data)
-        (collectRefs body fns data)))
+      (let _ (collectRefs val fns data owner)
+        (collectRefs body fns data owner)))
     ((TIf cond th el)
-      (let _ (collectRefs cond fns data)
-        (let _ (collectRefs th fns data)
-          (collectRefs el fns data))))
+      (let _ (collectRefs cond fns data owner)
+        (let _ (collectRefs th fns data owner)
+          (collectRefs el fns data owner))))
     ((TCall np nl args n)
-      (let _ (namerefAdd fns np nl)
-        (collectRefsArgs args n 0 fns data)))
+      (let _ (namerefAdd fns owner np nl)
+        (collectRefsArgs args n 0 fns data owner)))
     ((TTailCall np nl args n)
-      (let _ (namerefAdd fns np nl)
-        (collectRefsArgs args n 0 fns data)))
+      (let _ (namerefAdd fns owner np nl)
+        (collectRefsArgs args n 0 fns data owner)))
     ((TSwitch scr cases n def)
-      (let _ (collectRefs scr fns data)
-        (let _ (collectRefsCases cases n 0 fns data)
-          (collectRefs def fns data))))
+      (let _ (collectRefs scr fns data owner)
+        (let _ (collectRefsCases cases n 0 fns data owner)
+          (collectRefs def fns data owner))))
     ((TTuple els n)
-      (let _ (namerefAdd fns (addrOf clMallocName) 6)
-        (collectRefsArgs els n 0 fns data)))
-    ((TGetField tup _)  (collectRefs tup fns data))
+      (let _ (namerefAdd fns owner (addrOf clMallocName) 6)
+        (collectRefsArgs els n 0 fns data owner)))
+    ((TGetField tup _)  (collectRefs tup fns data owner))
     ((TAddrOf np nl)
-      (let _ (namerefAdd data np nl) 0))
+      (let _ (namerefAdd data owner np nl) 0))
     ((TBuiltin np nl args n)
       (let fns1 (if (sliceEqCstr np nl (addrOf biStringByte))
-                         (namerefAdd fns (addrOf strByteName) 12)
+                         (namerefAdd fns owner (addrOf strByteName) 12)
                          (if (sliceEqCstr np nl (addrOf biStringCopy))
-                         (namerefAdd fns (addrOf strCopyName) 12)
+                         (namerefAdd fns owner (addrOf strCopyName) 12)
                          (if (sliceEqCstr np nl (addrOf biViewByte))
-                         (namerefAdd fns (addrOf viewByteName) 13)
+                         (namerefAdd fns owner (addrOf viewByteName) 13)
                          (if (sliceEqCstr np nl (addrOf biStringSlice))
-                         (namerefAdd fns (addrOf strViewName) 12)
+                         (namerefAdd fns owner (addrOf strViewName) 12)
                          (if (sliceEqCstr np nl (addrOf biViewSlice))
-                         (namerefAdd fns (addrOf viewSliceName) 14)
+                         (namerefAdd fns owner (addrOf viewSliceName) 14)
                          (if (sliceEqCstr np nl (addrOf biBytesValid))
-                         (namerefAdd fns (addrOf u8BytesValidName) 15)
+                         (namerefAdd fns owner (addrOf u8BytesValidName) 15)
                          (if (sliceEqCstr np nl (addrOf biStringValid))
-                         (namerefAdd fns (addrOf u8StrValidName) 13)
+                         (namerefAdd fns owner (addrOf u8StrValidName) 13)
                          (if (sliceEqCstr np nl (addrOf biViewValid))
-                         (namerefAdd fns (addrOf u8ViewValidName) 14)
+                         (namerefAdd fns owner (addrOf u8ViewValidName) 14)
                          (if (sliceEqCstr np nl (addrOf biStringCopyValid))
-                         (namerefAdd fns (addrOf u8StrCopyValidName) 17)
+                         (namerefAdd fns owner (addrOf u8StrCopyValidName) 17)
                          (if (sliceEqCstr np nl (addrOf biUtf8DecodeAt))
-                         (namerefAdd fns (addrOf u8Utf8DecodeAtName) 17)
+                         (namerefAdd fns owner (addrOf u8Utf8DecodeAtName) 17)
                          (if (sliceEqCstr np nl (addrOf biViewDecodeAt))
-                         (namerefAdd fns (addrOf u8ViewDecodeAtName) 17)
+                         (namerefAdd fns owner (addrOf u8ViewDecodeAtName) 17)
                          (if (sliceEqCstr np nl (addrOf biUtf8ScalarLen))
-                         (namerefAdd fns (addrOf u8Utf8ScalarLenName) 18)
+                         (namerefAdd fns owner (addrOf u8Utf8ScalarLenName) 18)
                          (if (sliceEqCstr np nl (addrOf biUtf8Encode))
-                         (namerefAdd fns (addrOf u8Utf8EncodeName) 15)
+                         (namerefAdd fns owner (addrOf u8Utf8EncodeName) 15)
                          (if (sliceEqCstr np nl (addrOf biFormatInt))
-                         (namerefAdd fns (addrOf u8FormatIntName) 14)
+                         (namerefAdd fns owner (addrOf u8FormatIntName) 14)
                          (if (sliceEqCstr np nl (addrOf biFormatScalar))
-                         (namerefAdd fns (addrOf u8FormatScalarName) 17)
+                         (namerefAdd fns owner (addrOf u8FormatScalarName) 17)
                          fns)))))))))))))))
-        (collectRefsArgs args n 0 fns1 data)))
+        (collectRefsArgs args n 0 fns1 data owner)))
     ; T11: TFnRef adds the named function to fnRefs so emitFnDecls
     ; produces fnN = %name sigN; the func_addr.i64 emit then
     ; references the fnN. TCallIndirect / TTailCallIndirect walk
@@ -488,15 +517,15 @@
     ; malloc reference too — same shape as TTuple's
     ; collectRefs arm.
     ((TFnRef np nl)
-      (let _ (namerefAdd fns np nl)
-        (let _ (namerefAdd fns (addrOf clMallocName) 6)
+      (let _ (namerefAdd fns owner np nl)
+        (let _ (namerefAdd fns owner (addrOf clMallocName) 6)
           0)))
     ((TCallIndirect callee args n)
-      (let _ (collectRefs callee fns data)
-        (collectRefsArgs args n 0 fns data)))
+      (let _ (collectRefs callee fns data owner)
+        (collectRefsArgs args n 0 fns data owner)))
     ((TTailCallIndirect callee args n)
-      (let _ (collectRefs callee fns data)
-        (collectRefsArgs args n 0 fns data)))
+      (let _ (collectRefs callee fns data owner)
+        (collectRefsArgs args n 0 fns data owner)))
     ; T12 PROPOSAL §3.4: TLambda adds the lifted name (np, nl)
     ; to fnRefs so the enclosing defn's emitFnDecls produces
     ; the corresponding sigN/fnN pair; emit's TLambda arm then
@@ -510,26 +539,26 @@
     ; calls malloc. Register malloc — same shape as TTuple
     ; and the TFnRef arm.
     ((TLambda np nl _ _ _ _ _ _ _ _)
-      (let _ (namerefAdd fns np nl)
-        (let _ (namerefAdd fns (addrOf clMallocName) 6)
+      (let _ (namerefAdd fns owner np nl)
+        (let _ (namerefAdd fns owner (addrOf clMallocName) 6)
           0)))
     (_                  0)))
    ; mandatory default per T7; unreachable
 
-(defn collectRefsCases ((cases i64) (n i64) (i i64) (fns i64) (data i64)) i64
+(defn collectRefsCases ((cases i64) (n i64) (i i64) (fns i64) (data i64) (owner i64)) i64
   (if (icmpEq i n)
       0
       (let c (loadI64 (iadd cases (imul i 8)))
-        (let _ (collectRefs (caseBody c) fns data)
-          (collectRefsCases cases n (iadd i 1) fns data)))))
+        (let _ (collectRefs (caseBody c) fns data owner)
+          (collectRefsCases cases n (iadd i 1) fns data owner)))))
 
 
-(defn collectRefsArgs ((args i64) (n i64) (i i64) (fns i64) (data i64)) i64
+(defn collectRefsArgs ((args i64) (n i64) (i i64) (fns i64) (data i64) (owner i64)) i64
   (if (icmpEq i n)
       0
       (let a (loadI64 (iadd args (imul i 8)))
-        (let _ (collectRefs a fns data)
-          (collectRefsArgs args n (iadd i 1) fns data)))))
+        (let _ (collectRefs a fns data owner)
+          (collectRefsArgs args n (iadd i 1) fns data owner)))))
 
 
 
@@ -579,8 +608,10 @@
 ;     -1 when it is not (the sentinel; emitTailTailcall takes the return_call
 ;     path on -1). Allocated in emitFunction after the prologue once the
 ;     pre-scan proves the body contains a self-direct-tail-call.
-(defn emitCtx ((sig FnSig) (unit i64) (fns i64) (data i64) (feenv i64) (paramSigs i64) (capturesTable i64) (closureVid i64) (vt i64) (enclNp i64) (enclNl i64) (loopHdr i64)) i64
-  (tuple sig unit fns data feenv paramSigs capturesTable closureVid vt enclNp enclNl loopHdr))
+(defn emitCtx ((sig FnSig) (unit i64) (fns i64) (data i64) (feenv i64) (paramSigs i64) (capturesTable i64) (closureVid i64) (vt i64) (enclNp i64) (enclNl i64) (loopHdr i64) (owner i64)) i64
+  (let c (tuple sig unit fns data feenv paramSigs capturesTable closureVid vt enclNp enclNl loopHdr owner)
+    (let _ (emitOwnerPush owner c)
+      c)))
 
 
 (defn ecSig            ((c i64)) i64 (getField c 0))
@@ -607,13 +638,15 @@
 
 (defn ecLoopHdr        ((c i64)) i64 (getField c 11))
 
+(defn ecOwner          ((c i64)) i64 (getField c 12))
+
 
 ; T22: rebuild a ctx with the loop-header block id set (used by emitFunction's
 ; eligible path after blockL is allocated; all other fields copied through).
 (defn ecWithLoop ((c i64) (loopHdr i64)) i64
   (emitCtx (ecSig c) (ecProg c) (ecFns c) (ecData c) (ecFeenv c)
            (ecParamSigs c) (ecCapturesTable c) (ecClosureVid c) (ecVt c)
-           (ecEnclNp c) (ecEnclNl c) loopHdr))
+           (ecEnclNp c) (ecEnclNl c) loopHdr (ecOwner c)))
 
 
 ; F080: rebuild a ctx with an extended emit-time function-type environment
@@ -621,14 +654,16 @@
 (defn ecWithFeenv ((c i64) (feenv i64)) i64
   (emitCtx (ecSig c) (ecProg c) (ecFns c) (ecData c) feenv
            (ecParamSigs c) (ecCapturesTable c) (ecClosureVid c) (ecVt c)
-           (ecEnclNp c) (ecEnclNl c) (ecLoopHdr c)))
+           (ecEnclNp c) (ecEnclNl c) (ecLoopHdr c) (ecOwner c)))
 
 
 (defn eenvEmpty () i64 0)
 
 
-(defn eenvExtend ((parent i64) (np i64) (nl i64) (vid i64)) i64
-  (tuple parent np nl vid))
+(defn eenvExtend ((parent i64) (np i64) (nl i64) (vid i64) (owner i64)) i64
+  (let c (tuple parent np nl vid)
+    (let _ (emitOwnerPush owner c)
+      c)))
 
 
 ; Returns the value-id, or -1 if not bound (elaborator bug).
@@ -674,19 +709,23 @@
 (defn feenvEmpty () i64 0)
 
 
-(defn feenvExtend ((parent i64) (np i64) (nl i64) (sigIdx i64) (sig FnSig)) i64
-  (tuple parent np nl sigIdx sig))
+(defn feenvExtend ((parent i64) (np i64) (nl i64) (sigIdx i64) (sig FnSig) (owner i64)) i64
+  (let c (tuple parent np nl sigIdx sig)
+    (let _ (emitOwnerPush owner c)
+      c)))
 
 
 ; Returns the (sigIdx, sig) tuple, or 0 if not bound. The 0
 ; sentinel is safe because a successful lookup yields an
 ; (sigIdx, sig) heap tuple whose pointer is always nonzero.
-(defn feenvLookup ((fenv i64) (np i64) (nl i64)) i64
+(defn feenvLookup ((fenv i64) (np i64) (nl i64) (owner i64)) i64
   (if (icmpEq fenv 0)
       0
       (if (sliceEq np nl (getField fenv 1) (getField fenv 2))
-          (tuple (getField fenv 3) (getField fenv 4))
-          (feenvLookup (getField fenv 0) np nl))))
+          (let r (tuple (getField fenv 3) (getField fenv 4))
+            (let _ (emitOwnerPush owner r)
+              r))
+          (feenvLookup (getField fenv 0) np nl owner))))
 
 
 ; F080: return (sigIdx, FnSig) for a named fnRefs entry, or 0 when
@@ -698,7 +737,9 @@
         (let sigIdx (namerefFind (ecFns ctx) np nl)
           (if (icmpLt sigIdx 0)
               0
-              (tuple sigIdx (fnEntrySig entry)))))))
+              (let r (tuple sigIdx (fnEntrySig entry))
+                (let _ (emitOwnerPush (ecOwner ctx) r)
+                  r)))))))
 
 
 ; F080: bind a let-site name in feenv when its signature is known;
@@ -708,7 +749,7 @@
   (if (icmpEq sigInfo 0)
       ctx
       (let (sigIdx csig) sigInfo
-        (ecWithFeenv ctx (feenvExtend (ecFeenv ctx) np nl sigIdx csig)))))
+        (ecWithFeenv ctx (feenvExtend (ecFeenv ctx) np nl sigIdx csig (ecOwner ctx))))))
 
 
 ; F080: extend feenv for a let-bound callable value. TLambda and TFnRef
@@ -728,7 +769,7 @@
                 (feenvNameSig ctx (tFnRefNp val) (tFnRefNl val)))
           (if (icmpEq tag (tagTVar))
               (feenvBindLet ctx np nl
-                (feenvLookup (ecFeenv ctx) (tVarNp val) (tVarNl val)))
+                (feenvLookup (ecFeenv ctx) (tVarNp val) (tVarNl val) (ecOwner ctx)))
               ctx))))))))
 
 
@@ -1031,7 +1072,7 @@
 (defn emitValueLet ((cw i64) (env i64) (ctx i64) (t Term)) i64
   (let v (emitValue cw env ctx (tLetVal t))
     (emitValue cw
-                (eenvExtend env (tLetNp t) (tLetNl t) v)
+                (eenvExtend env (tLetNp t) (tLetNl t) v (ecOwner ctx))
                 (feenvExtendLet ctx t)
                 (tLetBody t))))
 
@@ -1183,7 +1224,8 @@
 ; type.
 (defn emitCallArgs ((cw i64) (env i64) (ctx i64) (csig i64) (args i64) (n i64)) i64
   (let buf (malloc (imul n 8))
-    (emitCallArgsGo cw env ctx csig args n 0 buf)))
+    (let _ (emitOwnerPush (ecOwner ctx) buf)
+      (emitCallArgsGo cw env ctx csig args n 0 buf))))
 
 
 (defn emitCallArgsGo ((cw i64) (env i64) (ctx i64) (csig i64) (args i64) (n i64) (i i64) (buf i64)) i64
@@ -1552,9 +1594,12 @@
                 (let info (staticAddrData ctx lit)
                   (if (icmpEq info 0)
                       0
-                      (if (icmpLt (getField info 1) 1)
-                          0
-                          (tuple 3 (getField info 0) (getField info 1))))))))))
+                      (let de (getField info 0)
+                        (let len (getField info 1)
+                          (let _ (free info)
+                            (if (icmpLt len 1)
+                                0
+                                (tuple 3 de len))))))))))))
 
 ; K49n: tail-recursive decimal digit accumulator helper call-site
 ; specialization.
@@ -1619,11 +1664,13 @@
           (let info (rangeCheckInfo cargs cn)
             (if (icmpEq info 0)
                 0
-                (if (iand (sliceEq (getField info 0) (getField info 1) bnp bnl)
-                      (iand (icmpEq (getField info 2) 48)
-                            (icmpEq (getField info 3) 57)))
-                    1
-                    0)))
+                (let ok (if (iand (sliceEq (getField info 0) (getField info 1) bnp bnl)
+                              (iand (icmpEq (getField info 2) 48)
+                                    (icmpEq (getField info 3) 57)))
+                             1
+                             0)
+                  (let _ (free info)
+                    ok))))
           0))
     (_ 0)))
 
@@ -1642,10 +1689,14 @@
   (let info (k44MulInfo t)
     (if (icmpEq info 0)
         0
-        (if (iand (sliceEq (getField info 0) (getField info 1) accnp accnl)
-                  (icmpEq (getField info 2) 10))
-            1
-            0))))
+        (let np (getField info 0)
+          (let nl (getField info 1)
+            (let k (getField info 2)
+              (let _ (free info)
+                (if (iand (sliceEq np nl accnp accnl)
+                          (icmpEq k 10))
+                    1
+                    0))))))))
 
 (defn k49nAccArgOk ((t i64) (accnp i64) (accnl i64)
                     (bnp i64) (bnl i64)) i64
@@ -1779,9 +1830,9 @@
                                 (let dnl (getField target 1)
                                   (let dent (dataFind (programData prog) dnp dnl)
                                     (if (icmpEq dent 0)
-                                        0
+                                        (let _ (free target) 0)
                                         (if (icmpEq (dataEntryIsExtern dent) 1)
-                                            0
+                                            (let _ (free target) 0)
                                             target)))))))))
                   0))))))
 
@@ -1793,9 +1844,10 @@
             0
             (let dnp (getField target 0)
               (let dnl (getField target 1)
-                (if (icmpGe (namerefFind (ecData ctx) dnp dnl) 0)
-                    (tuple 4 dnp dnl)
-                    0)))))
+                (let _ (free target)
+                  (if (icmpGe (namerefFind (ecData ctx) dnp dnl) 0)
+                      (tuple 4 dnp dnl)
+                      0))))))
       0))
 
 (defn staticSymbolVal ((cw i64) (gvIdx i64)) i64
@@ -1841,7 +1893,7 @@
           (let iIn (loadI64 (iadd vids 8))
             (let accIn (loadI64 (iadd vids 16))
               (let hdr (cwFreshB cw)
-                (let pBuf (allocLoopVids cw 2)
+                (let pBuf (allocLoopVids cw 2 (ecOwner ctx))
                   (let digitB (cwFreshB cw)
                     (let nonDigitB (cwFreshB cw)
                       (let storeB (cwFreshB cw)
@@ -1899,9 +1951,12 @@
                                 (let info (staticAddrData ctx lit)
                                   (if (icmpEq info 0)
                                       0
-                                      (if (iand (icmpEq kind 2) (icmpEq (staticExpectZero args) 0))
-                                          0
-                                          (tuple kind (getField info 0) (getField info 1)))))))))))))))
+                                      (let de (getField info 0)
+                                        (let len (getField info 1)
+                                          (let _ (free info)
+                                            (if (iand (icmpEq kind 2) (icmpEq (staticExpectZero args) 0))
+                                                0
+                                                (tuple kind de len)))))))))))))))))
 
 ; T-W3 scratch emitter. Recognition requires a non-external bytes object,
 ; a first-NUL length, and exactly one occurrence of its address in the whole
@@ -2222,7 +2277,8 @@
                 (emitCallValueGeneric cw env ctx t)
                 (let csig (let entry (fnFind (programFns (ecProg ctx)) np nl) (fnEntrySig entry))
                   (let vids (emitCallArgs cw env ctx csig args n)
-                    (staticEmitSpecialized cw env ctx t spec vids))))))))))
+                    (let r (staticEmitSpecialized cw env ctx t spec vids)
+                      (let _ (free spec) r)))))))))))
 
 (defn emitCallValueGeneric ((cw i64) (env i64) (ctx i64) (t Term)) i64
   (let np (tCallNp t)
@@ -2307,7 +2363,7 @@
     (let cw6 (cwDec cw5 rawPtr)
     (let cw7 (cwCstr cw6 (addrOf clEqSp))
     (let cw8 (cwCstr cw7 (addrOf clCallSp))
-    (let argBuf (let b (malloc 8) (let _ (storeI64 argSize b) b))
+    (let argBuf (let b (malloc 8) (let _ (storeI64 argSize b) (let _ (emitOwnerPush (ecOwner ctx) b) b)))
     (let cw9 (cwWriteCallTail cw8 mallIdx argBuf 1)
     (let cwa (cwByte cw9 10)
       (if hdr
@@ -2318,7 +2374,8 @@
 
 (defn emitValueList ((cw i64) (env i64) (ctx i64) (els i64) (n i64)) i64
   (let buf (malloc (imul n 8))
-    (emitValueListGo cw env ctx els n 0 buf)))
+    (let _ (emitOwnerPush (ecOwner ctx) buf)
+      (emitValueListGo cw env ctx els n 0 buf))))
 
 
 (defn emitValueListGo ((cw i64) (env i64) (ctx i64) (els i64) (n i64) (i i64) (buf i64)) i64
@@ -2423,6 +2480,7 @@
 (defn emitBuiltinStrCall ((cw i64) (env i64) (ctx i64) (helperP i64) (helperL i64)
                             (args i64) (n i64)) i64
   (let buf (malloc (imul n 8))
+    (let _ (emitOwnerPush (ecOwner ctx) buf)
     (let vids (emitBuiltinCallArgs cw env ctx args n 0 buf)
       (let fnIdx (namerefFind (ecFns ctx) helperP helperL)
         (let r (cwFreshV cw)
@@ -2431,7 +2489,7 @@
           (let cw5 (cwCstr cw4 (addrOf clEqSp))
           (let cw6 (cwCstr cw5 (addrOf clCallSp))
           (let cw7 (cwWriteCallTail cw6 fnIdx vids n)
-            (let _ (cwByte cw7 10) r)))))))))))
+            (let _ (cwByte cw7 10) r))))))))))))
 
 
 ; Match `(iand (loadI8 p) 255)` and `(iand 255 (loadI8 p))` and return the
@@ -2517,10 +2575,10 @@
             0
             (let i1 (rangeCmpInfo (loadI64 (iadd args 8)))
               (if (icmpEq i1 0)
-                  0
+                  (let _ (free i0) 0)
                   (let k0 (getField i0 0)
                     (let k1 (getField i1 0)
-                      (if (icmpEq (iadd k0 k1) 3)
+                      (let res (if (icmpEq (iadd k0 k1) 3)
                           (let ge (if (icmpEq k0 1) i0 i1)
                             (let le (if (icmpEq k0 1) i1 i0)
                               (let a (getField ge 3)
@@ -2535,7 +2593,10 @@
                                               0)
                                           0)
                                       0)))))
-                          0)))))))
+                          0)
+                        (let _ (free i0)
+                          (let _ (free i1)
+                            res)))))))))
       0))
 
 ; For i64 x and 0 <= a <= b, (x - a) wrapping followed by unsigned <= (b - a)
@@ -2561,7 +2622,8 @@
                (rangeCheckInfo args n)
                0)
     (if (icmpNe rc 0)
-        (emitRangeCheck cw env ctx rc)
+        (let r (emitRangeCheck cw env ctx rc)
+          (let _ (free rc) r))
   (let bin (opBinaryCstr np nl)
     (if (icmpNe bin 0)
         (emitBuiltinBinary cw env ctx bin args)
@@ -2732,7 +2794,7 @@
 (defn emitTailLet ((cw i64) (env i64) (ctx i64) (t Term)) i64
   (let v (emitValue cw env ctx (tLetVal t))
     (emitTail cw
-               (eenvExtend env (tLetNp t) (tLetNl t) v)
+               (eenvExtend env (tLetNp t) (tLetNl t) v (ecOwner ctx))
                (feenvExtendLet ctx t)
                (tLetBody t))))
 
@@ -2785,7 +2847,8 @@
 ; ireduce.i32 vid into an i64 block param is a type error Cranelift rejects).
 (defn emitSelfJumpArgs ((cw i64) (env i64) (ctx i64) (args i64) (n i64)) i64
   (let buf (malloc (imul n 8))
-    (emitSelfJumpArgsGo cw env ctx args n 0 buf)))
+    (let _ (emitOwnerPush (ecOwner ctx) buf)
+      (emitSelfJumpArgsGo cw env ctx args n 0 buf))))
 
 
 (defn emitSelfJumpArgsGo ((cw i64) (env i64) (ctx i64) (args i64) (n i64) (i i64) (buf i64)) i64
@@ -2936,7 +2999,8 @@
               (let cw6 (cwCstr cw5 (addrOf clEqSp))
               (let cw7 (cwCstr cw6 (addrOf clCallSp))
               (let argBuf (let b (malloc 8)
-                             (let _ (storeI64 argSize b) b))
+                             (let _ (storeI64 argSize b)
+                               (let _ (emitOwnerPush (ecOwner ctx) b) b)))
               (let cw8 (cwWriteCallTail cw7 mallIdx argBuf 1)
               (let cw9 (cwByte cw8 10)
               ; ObjectHeader: rc=1:u32@0, type_tag=CLOSURE:u32@4, size:u32@8 (pad@12 unset)
@@ -3002,7 +3066,8 @@
 ; lookup against the enclosing eenv to recover the vid.
 (defn emitCaptureValueList ((cw i64) (env i64) (ctx i64) (captures i64) (n i64)) i64
   (let buf (malloc (imul n 8))
-    (emitCaptureValueListGo cw env ctx captures n 0 buf)))
+    (let _ (emitOwnerPush (ecOwner ctx) buf)
+      (emitCaptureValueListGo cw env ctx captures n 0 buf))))
 
 
 (defn emitCaptureValueListGo ((cw i64) (env i64) (ctx i64) (captures i64)
@@ -3062,15 +3127,19 @@
                                       (tFnRefNp callee) (tFnRefNl callee))
               (if (icmpLt sigIdx 0)
                   (lexDie 0 0 (addrOf errUnresolvedIndirectSig))
-                  (tuple (fnEntrySig entry) sigIdx)))))
+                  (let r (tuple (fnEntrySig entry) sigIdx)
+                    (let _ (emitOwnerPush (ecOwner ctx) r)
+                      r))))))
       ; (b) TVar callee — feenv lookup. Fail closed if the callee
       ; has no visible FnSig binding.
       (let found (feenvLookup (ecFeenv ctx)
-                              (tVarNp callee) (tVarNl callee))
+                              (tVarNp callee) (tVarNl callee) (ecOwner ctx))
         (if (icmpEq found 0)
             (lexDie 0 0 (addrOf errUnresolvedIndirectSig))
             (let (sigIdx csig) found
-              (tuple csig sigIdx))))))
+              (let r (tuple csig sigIdx)
+                (let _ (emitOwnerPush (ecOwner ctx) r)
+                  r)))))))
 
 
 ; T11/T12 introducer / T13 (P2) refinement: TCallIndirect
@@ -3105,7 +3174,7 @@
     ; T13: extract slot 0 (function pointer) from the closure
     ; record; prepend the closure pointer to the user args.
     (let vFnPtr (cwiLoadOff cw (addrOf clLoadI64Sp) vCallee 0)
-    (let vidsWithClosure (prependVidToList vCallee vids n)
+    (let vidsWithClosure (prependVidToList vCallee vids n (ecOwner ctx))
     (let nWithClosure (iadd n 1)
     (let ret (fnSigRet csig)
     (let rt (typeToEmitTag ret)
@@ -3143,11 +3212,12 @@
 ; vids is a malloc'd block of n i64-vid values; returns a new
 ; malloc'd block of n+1 vids with vClosure at slot 0 and the
 ; original vids shifted to slots 1..n.
-(defn prependVidToList ((vClosure i64) (vids i64) (n i64)) i64
+(defn prependVidToList ((vClosure i64) (vids i64) (n i64) (owner i64)) i64
   (let buf (malloc (imul (iadd n 1) 8))
-    (let _ (storeI64 vClosure buf)
-      (let _ (prependVidToListGo vids n 0 buf)
-        buf))))
+    (let _ (emitOwnerPush owner buf)
+      (let _ (storeI64 vClosure buf)
+        (let _ (prependVidToListGo vids n 0 buf)
+          buf)))))
 
 
 (defn prependVidToListGo ((vids i64) (n i64) (i i64) (buf i64)) i64
@@ -3183,7 +3253,7 @@
     (let vids (emitCallArgs cw env ctx csig args n)
     ; T13 (P2): extract slot 0; prepend closure pointer.
     (let vFnPtr (cwiLoadOff cw (addrOf clLoadI64Sp) vCallee 0)
-    (let vidsWithClosure (prependVidToList vCallee vids n)
+    (let vidsWithClosure (prependVidToList vCallee vids n (ecOwner ctx))
     (let nWithClosure (iadd n 1)
     (let cw2 (cwCstr (cwInd cw) (addrOf clRetCallIndSp))
     (let cw3 (cwWriteCallIndirectTail cw2 sigIdx vFnPtr
@@ -3290,9 +3360,9 @@
 ; the raw block params in order, then allocate widened vids in widBuf (or -1
 ; where the param needs no widening) and bind the effective vids in env.
 ; Caller owns rawBuf/widBuf allocation; returns env.
-(defn allocParamVids ((cw i64) (params i64) (m i64) (rawBuf i64) (widBuf i64)) i64
+(defn allocParamVids ((cw i64) (params i64) (m i64) (rawBuf i64) (widBuf i64) (owner i64)) i64
   (let _ (allocRawVidsGo cw 0 m rawBuf)
-    (bindParamVidsGo cw 0 m (eenvEmpty) params rawBuf widBuf)))
+    (bindParamVidsGo cw 0 m (eenvEmpty) params rawBuf widBuf owner)))
 
 
 (defn allocRawVidsGo ((cw i64) (i i64) (m i64) (rawBuf i64)) i64
@@ -3307,7 +3377,7 @@
 ; DataType-typed param (post-T10b2b parameter migrations) takes
 ; the wide-type "no widening needed" arm — DataType lowers to
 ; i64 physically, same as Long/Ptr.
-(defn bindParamVidsGo ((cw i64) (i i64) (m i64) (env i64) (params i64) (rawBuf i64) (widBuf i64)) i64
+(defn bindParamVidsGo ((cw i64) (i i64) (m i64) (env i64) (params i64) (rawBuf i64) (widBuf i64) (owner i64)) i64
   (if (icmpEq i m)
       env
       (let par (listGet params i)
@@ -3319,13 +3389,13 @@
                 (if (ior (icmpEq tt (tagLong)) (icmpEq tt (tagPtr)))
                     (let _ (storeI64 -1 (iadd widBuf (imul i 8)))
                       (bindParamVidsGo cw (iadd i 1) m
-                                          (eenvExtend env np nl rv)
-                                          params rawBuf widBuf))
+                                          (eenvExtend env np nl rv owner)
+                                          params rawBuf widBuf owner))
                     (let wv (cwFreshV cw)
                       (let _ (storeI64 wv (iadd widBuf (imul i 8)))
                         (bindParamVidsGo cw (iadd i 1) m
-                                            (eenvExtend env np nl wv)
-                                            params rawBuf widBuf))))))))))))
+                                            (eenvExtend env np nl wv owner)
+                                            params rawBuf widBuf owner))))))))))))
 
 
 ; T12: collect FnType-typed parameters into a paramSigs list and
@@ -3344,13 +3414,13 @@
 ; F080: FnType-typed captures also need a sigref declaration and
 ; feenv binding so an indirect call through a captured callable
 ; resolves inside the lifted lambda body.
-(defn collectParamSigs ((params i64) (m i64) (captures i64) (nc i64) (fnRefsLen i64) (psAcc i64)) i64
-  (let fe0 (collectParamSigsGo params 0 m fnRefsLen psAcc (feenvEmpty))
-    (collectParamSigsGo captures 0 nc fnRefsLen psAcc fe0)))
+(defn collectParamSigs ((params i64) (m i64) (captures i64) (nc i64) (fnRefsLen i64) (psAcc i64) (owner i64)) i64
+  (let fe0 (collectParamSigsGo params 0 m fnRefsLen psAcc (feenvEmpty) owner)
+    (collectParamSigsGo captures 0 nc fnRefsLen psAcc fe0 owner)))
 
 
 (defn collectParamSigsGo ((params i64) (i i64) (m i64) (base i64)
-                            (psAcc i64) (feenv i64)) i64
+                            (psAcc i64) (feenv i64) (owner i64)) i64
   (if (icmpEq i m)
       feenv
       (let par (listGet params i)
@@ -3365,10 +3435,10 @@
                 (let sigIdx (iadd base (listLen psAcc))
                   (let _ (listPush psAcc psigs)
                     (let feenv1 (feenvExtend feenv (pNp par) (pNl par)
-                                                sigIdx psigs)
+                                                sigIdx psigs owner)
                       (collectParamSigsGo params (iadd i 1) m base
-                                            psAcc feenv1)))))
-              (collectParamSigsGo params (iadd i 1) m base psAcc feenv))))))
+                                            psAcc feenv1 owner)))))
+              (collectParamSigsGo params (iadd i 1) m base psAcc feenv owner))))))
 
 
 ; T12: build an FnSig from an FnType. Inverse-ish of fnSigToFnType
@@ -3565,11 +3635,13 @@
               (if (icmpEq (k44IsLit a1) 1)
                   (let p (k44MulInfo a0)
                     (if (icmpEq p 0) 0
-                        (tuple (getField p 0) (getField p 1) (getField p 2) (k44LitValue a1))))
+                        (let r (tuple (getField p 0) (getField p 1) (getField p 2) (k44LitValue a1))
+                          (let _ (free p) r))))
                   (if (icmpEq (k44IsLit a0) 1)
                       (let p (k44MulInfo a1)
                         (if (icmpEq p 0) 0
-                            (tuple (getField p 0) (getField p 1) (getField p 2) (k44LitValue a0))))
+                            (let r (tuple (getField p 0) (getField p 1) (getField p 2) (k44LitValue a0))
+                              (let _ (free p) r))))
                       0))))
           0))
     (_ 0)))
@@ -3690,12 +3762,13 @@
     (let inl (getField mi 1)
       (let c (getField mi 2)
         (let k (getField mi 3)
-          (let idx (k44ParamIndex params 0 nparams inp inl)
-            (if (icmpLt idx 0)
-                0
-                (if (icmpEq (k44CondOk cond inp inl) 0)
-                    0
-                    (k44FillLoopInfoStore inner body bnp bnl inp inl idx c k enp enl nparams)))))))))
+          (let _ (free mi)
+            (let idx (k44ParamIndex params 0 nparams inp inl)
+              (if (icmpLt idx 0)
+                  0
+                  (if (icmpEq (k44CondOk cond inp inl) 0)
+                      0
+                      (k44FillLoopInfoStore inner body bnp bnl inp inl idx c k enp enl nparams))))))))))
 
 (defn k44FillLoopInfoStore ((inner i64) (body i64) (bnp i64) (bnl i64) (inp i64) (inl i64)
                               (idx i64) (c i64) (k i64) (enp i64) (enl i64) (nparams i64)) i64
@@ -3834,14 +3907,16 @@
                 (if (icmpEq (k44IsLitZero th) 1)
                     (if (icmpEq (tagOf el) (tagTLet))
                         (let masked (tLetVal el)
-                          (if (icmpNe (k44MaskedInfo masked) 0)
-                              (let inner (tLetBody el)
-                                (if (icmpEq (tagOf inner) (tagTLet))
-                                    (let store (tLetVal inner)
-                                      (iand (k44CondExact cond params)
-                                            (k44StoreAddrExact store params)))
-                                    0))
-                              0))
+                          (let mi (k44MaskedInfo masked)
+                            (if (icmpEq mi 0)
+                                0
+                                (let _ (free mi)
+                                  (let inner (tLetBody el)
+                                    (if (icmpEq (tagOf inner) (tagTLet))
+                                        (let store (tLetVal inner)
+                                          (iand (k44CondExact cond params)
+                                                (k44StoreAddrExact store params)))
+                                        0))))))
                         0)
                     0))))
           0)
@@ -3949,14 +4024,14 @@
     (let c (getField info 1)
       (let k (getField info 2)
         (let hdr (cwFreshB cwe)
-          (let pBuf (allocLoopVids cwe (iadd m 1))
+          (let pBuf (allocLoopVids cwe (iadd m 1) (ecOwner ctx))
             (let entryIdx (loopEffVid rawBuf widBuf idx)
               (let acc0 (k44EmitAcc0 cwe entryIdx c k)
                 (let cwL4 (k44WriteFillInitialJump cwe hdr rawBuf widBuf m acc0)
                   (let cwL5 (cwWriteLoopHeader cwL4 hdr pBuf (iadd m 1))
-                    (let env0 (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
+                    (let env0 (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf (ecOwner ctx))
                       (let accVid (loadI64 (iadd pBuf (imul m 8)))
-                        (let envL (eenvExtend env0 (addrOf k44AccName) 7 accVid)
+                        (let envL (eenvExtend env0 (addrOf k44AccName) 7 accVid (ecOwner ctx))
                           (let ctxL (ecWithLoop ctx hdr)
                             (emitTail cwL5 envL ctxL (k44RewriteBody body c))))))))))))))))
 
@@ -3971,7 +4046,7 @@
               (let vecExitB (cwFreshB cwe)
                 (let scalarEntryB (cwFreshB cwe)
                   (let scalarHdrB (cwFreshB cwe)
-                    (let pBuf (allocLoopVids cwe (iadd m 1))
+                    (let pBuf (allocLoopVids cwe (iadd m 1) (ecOwner ctx))
                       (let vhBuf (cwFreshV cwe)
                         (let vhN (cwFreshV cwe)
                           (let vhI (cwFreshV cwe)
@@ -4021,9 +4096,9 @@
                                                                                                                   (let cw39 (cwcBlockHeader cw38 scalarEntryB)
                                                                                                                     (let cw40 (k44WriteJump4 cw39 scalarHdrB bufVid nVid entryIdx acc0)
                                                                                                                       (let cw41 (cwWriteLoopHeader cw40 scalarHdrB pBuf (iadd m 1))
-                                                                                                                        (let env0 (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
+                                                                                                                        (let env0 (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf (ecOwner ctx))
                                                                                                                           (let accVid (loadI64 (iadd pBuf (imul m 8)))
-                                                                                                                            (let envL (eenvExtend env0 (addrOf k44AccName) 7 accVid)
+                                                                                                                            (let envL (eenvExtend env0 (addrOf k44AccName) 7 accVid (ecOwner ctx))
                                                                                                                               (let ctxL (ecWithLoop ctx scalarHdrB)
                                                                                                                                 (emitTail cw41 envL ctxL (k44RewriteBody body c))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
@@ -4201,14 +4276,15 @@
                   (let anl0 (getField ai 1)
                     (let anp1 (getField ai 2)
                       (let anl1 (getField ai 3)
-                        (let addrOk (ior
-                                      (iand (sliceEq anp0 anl0 p0np p0nl)
-                                            (sliceEq anp1 anl1 p1np p1nl))
-                                      (iand (sliceEq anp0 anl0 p1np p1nl)
-                                            (sliceEq anp1 anl1 p0np p0nl)))
-                          (if (iand addrOk
-                                (k46TailOk tailT enp enl p0np p0nl p1np p1nl p2np p2nl))
-                              1 0))))))))
+                        (let _ (free ai)
+                          (let addrOk (ior
+                                        (iand (sliceEq anp0 anl0 p0np p0nl)
+                                              (sliceEq anp1 anl1 p1np p1nl))
+                                        (iand (sliceEq anp0 anl0 p1np p1nl)
+                                              (sliceEq anp1 anl1 p0np p0nl)))
+                            (if (iand addrOk
+                                  (k46TailOk tailT enp enl p0np p0nl p1np p1nl p2np p2nl))
+                                1 0)))))))))
           0))
     (_ 0)))
 
@@ -4236,13 +4312,14 @@
         0
         (let snp (getField li 0)
           (let snl (getField li 1)
-            (let p0np (pNp p0) (let p0nl (pNl p0)
-            (let p1np (pNp p1) (let p1nl (pNl p1)
-            (let p2np (pNp p2) (let p2nl (pNl p2)
-              (if (iand (sliceEq snp snl p2np p2nl)
-                    (iand (k46NameNotParams bnp bnl p0np p0nl p1np p1nl p2np p2nl) 1))
-                  (k46AppendIfInfo ifT bnp bnl p0np p0nl p1np p1nl p2np p2nl enp enl)
-                  0))))))))))))
+            (let _ (free li)
+              (let p0np (pNp p0) (let p0nl (pNl p0)
+              (let p1np (pNp p1) (let p1nl (pNl p1)
+              (let p2np (pNp p2) (let p2nl (pNl p2)
+                (if (iand (sliceEq snp snl p2np p2nl)
+                      (iand (k46NameNotParams bnp bnl p0np p0nl p1np p1nl p2np p2nl) 1))
+                    (k46AppendIfInfo ifT bnp bnl p0np p0nl p1np p1nl p2np p2nl enp enl)
+                    0)))))))))))))
 
 ; Emit one byte load and zero test; returns (cw', raw_i8_vid).
 (defn k46EmitByteCheck ((cw i64) (sV i64) (off i64) (zeroV i64)
@@ -4299,9 +4376,9 @@
                 (k46EmitExitsGo (cwcReturn cw1 rv) atV exitB (iadd i 1) K)))))))
 
 ; Emit the 16-way unrolled append-copy loop into a fresh blockL.
-(defn k46EmitAppendLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
+(defn k46EmitAppendLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64) (owner i64)) i64
   (let hdr (cwFreshB cwe)
-    (let pBuf (allocLoopVids cwe m)
+    (let pBuf (allocLoopVids cwe m owner)
       (let hotB (allocBlocks cwe 16)
         (let exitB (allocBlocks cwe 16)
           (let cwL5 (cwWriteInitialJump cwe hdr rawBuf widBuf m)
@@ -4421,13 +4498,15 @@
           (let anl (getField info 1)
             (let bnp (getField info 2)
               (let bnl (getField info 3)
-                (if (iand (sliceEq anp anl pnp pnl)
-                          (sliceEq bnp bnl qnp qnl))
-                    1
-                    (if (iand (sliceEq anp anl qnp qnl)
-                              (sliceEq bnp bnl pnp pnl))
-                        1
-                        0)))))))))
+                (let ok (if (iand (sliceEq anp anl pnp pnl)
+                              (sliceEq bnp bnl qnp qnl))
+                             1
+                             (if (iand (sliceEq anp anl qnp qnl)
+                                       (sliceEq bnp bnl pnp pnl))
+                                 1
+                                 0))
+                  (let _ (free info)
+                    ok)))))))))
 
 (defn k47mLoadI8Addr ((t i64)) i64
   (match t
@@ -4683,9 +4762,9 @@
                 (k47mEmitExitsGo (cwcReturn cw1 rv) ikV exitB
                   (iadd i 1) K)))))))
 
-(defn k47mEmitExpectLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
+(defn k47mEmitExpectLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64) (owner i64)) i64
   (let hdr (cwFreshB cwe)
-    (let pBuf (allocLoopVids cwe m)
+    (let pBuf (allocLoopVids cwe m owner)
       (let inB (allocBlocks cwe 8)
         (let litB (allocBlocks cwe 7)
           (let exitB (allocBlocks cwe 8)
@@ -4784,13 +4863,15 @@
           (let anl (getField info 1)
             (let bnp (getField info 2)
               (let bnl (getField info 3)
-                (if (iand (sliceEq anp anl pnp pnl)
-                          (sliceEq bnp bnl qnp qnl))
-                    1
-                    (if (iand (sliceEq anp anl qnp qnl)
-                              (sliceEq bnp bnl pnp pnl))
-                        1
-                        0)))))))))
+                (let ok (if (iand (sliceEq anp anl pnp pnl)
+                              (sliceEq bnp bnl qnp qnl))
+                             1
+                             (if (iand (sliceEq anp anl qnp qnl)
+                                       (sliceEq bnp bnl pnp pnl))
+                                 1
+                                 0))
+                  (let _ (free info)
+                    ok)))))))))
 
 (defn k49dCondVarZero ((t i64) (vnp i64) (vnl i64)) i64
   (match t
@@ -4942,9 +5023,9 @@
                 (k49dEmitExitsGo (cwcReturn cw1 rv) iV exitB
                   (iadd i 1) K)))))))
 
-(defn k49dEmitDigitLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
+(defn k49dEmitDigitLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64) (owner i64)) i64
   (let hdr (cwFreshB cwe)
-    (let pBuf (allocLoopVids cwe m)
+    (let pBuf (allocLoopVids cwe m owner)
       (let hotB (allocBlocks cwe 8)
         (let exitB (allocBlocks cwe 8)
           (let cwL5 (cwWriteInitialJump cwe hdr rawBuf widBuf m)
@@ -5208,9 +5289,9 @@
                               (k49rEmitLaneGo cwc pV iN jN c1 hotB retB
                                 (iadd k 1) K hdr)))))))))))))))
 
-(defn k49rEmitRevLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
+(defn k49rEmitRevLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64) (owner i64)) i64
   (let hdr (cwFreshB cwe)
-    (let pBuf (allocLoopVids cwe m)
+    (let pBuf (allocLoopVids cwe m owner)
       (let hotB (allocBlocks cwe 8)
         (let retB (cwFreshB cwe)
           (let cwL5 (cwWriteInitialJump cwe hdr rawBuf widBuf m)
@@ -5503,8 +5584,8 @@
 
 (defn k49aEmitDigitLoop ((cw i64) (hdr i64) (pV i64) (atV i64)
                           (exitB i64) (hotB i64) (revEntryB i64)
-                          (oneB i64) (slowB i64)) i64
-  (let dBuf (allocLoopVids cw 2)
+                          (oneB i64) (slowB i64) (owner i64)) i64
+  (let dBuf (allocLoopVids cw 2 owner)
     (let cw1 (cwWriteLoopHeader cw hdr dBuf 2)
       (let n0 (loadI64 dBuf)
         (let i0 (loadI64 (iadd dBuf 8))
@@ -5615,8 +5696,8 @@
                                 (iadd k 1) K revHdr)))))))))))))))
 
 (defn k49aEmitRevLoop ((cw i64) (revHdr i64) (revRetB i64)
-                        (revHotB i64) (pV i64) (eV i64)) i64
-  (let rBuf (allocLoopVids cw 2)
+                        (revHotB i64) (pV i64) (eV i64) (owner i64)) i64
+  (let rBuf (allocLoopVids cw 2 owner)
     (let cw1 (cwWriteLoopHeader cw revHdr rBuf 2)
       (let ri0 (loadI64 rBuf)
         (let rj0 (loadI64 (iadd rBuf 8))
@@ -5629,7 +5710,7 @@
                     (let cwRet (cwcBlockHeader cwHot revRetB)
                       (cwcReturn cwRet eV))))))))))))
 
-(defn k49aEmitFusedAppNum ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
+(defn k49aEmitFusedAppNum ((cwe i64) (m i64) (rawBuf i64) (widBuf i64) (owner i64)) i64
   (let pV (loopEffVid rawBuf widBuf 0)
     (let atV (loopEffVid rawBuf widBuf 1)
       (let nV (loopEffVid rawBuf widBuf 2)
@@ -5652,9 +5733,10 @@
                                 (let cwZ (k49aEmitZeroBlock cwE zeroB pV atV)
                                   (let cwB (k49aEmitBoundBlock cwZ boundB nV
                                                fastB digitEntryB)
-                                    (let (cwF c48 c10 destV)
-                                      (k49aEmitFastRoot cwB fastB nV pV atV
+                                    (let fr (k49aEmitFastRoot cwB fastB nV pV atV
                                         (listGet leafB 0) (listGet nodeB 0))
+                                      (let (cwF c48 c10 destV) fr
+                                        (let _ (free fr)
                                       (let cwN0 (k49aEmitLenNode cwF (listGet nodeB 0) nV
                                                    100000 (listGet nodeB 1)
                                                    (listGet nodeB 4))
@@ -5692,11 +5774,11 @@
                                                                   (let cwDE (k49aEmitDigitEntry cwL8 digitEntryB hdr
                                                                                 nV atV)
                                     (let cwDL (k49aEmitDigitLoop cwDE hdr pV atV
-                                                  exitB hotB revEntryB oneB slowB)
+                                                  exitB hotB revEntryB oneB slowB owner)
                                       (let eV (k49aEmitRevEntry cwDL
                                                         revEntryB revHdr atV)
                                         (k49aEmitRevLoop cwDL revHdr revRetB
-                                          revHotB pV eV)))))))))))))))))))))))))))))))))))))))))
+                                          revHotB pV eV owner)))))))))))))))))))))))))))))))))))))))))))
 
 
 ; --- T22: loop-header machinery (self-tail-call → loop) -----------------
@@ -5715,9 +5797,10 @@
 ; (sextended), else rawBuf[i] (Long/Ptr/DataType/FnType, bound raw).
 
 ; Allocate m fresh i64 vids for the loop-header params. Returns (cw', pBuf).
-(defn allocLoopVids ((cw i64) (m i64)) i64
+(defn allocLoopVids ((cw i64) (m i64) (owner i64)) i64
   (let pBuf (malloc (imul m 8))
-    (allocLoopVidsGo cw 0 m pBuf)))
+    (let _ (emitOwnerPush owner pBuf)
+      (allocLoopVidsGo cw 0 m pBuf))))
 
 
 (defn allocLoopVidsGo ((cw i64) (i i64) (m i64) (pBuf i64)) i64
@@ -5743,14 +5826,14 @@
 ; so name shadowing matches block0's env. All p_i are i64 (no widening — the
 ; loop header declares i64 params). Only reached for takesClosure=0 defns
 ; (PROPOSAL §6), so params are exactly the user params with no __closure cell.
-(defn bindLoopEnv ((params i64) (i i64) (m i64) (env i64) (pBuf i64)) i64
+(defn bindLoopEnv ((params i64) (i i64) (m i64) (env i64) (pBuf i64) (owner i64)) i64
   (if (icmpEq i m)
       env
       (let par (listGet params i)
         (let pv (loadI64 (iadd pBuf (imul i 8)))
           (bindLoopEnv params (iadd i 1) m
-                       (eenvExtend env (pNp par) (pNl par) pv)
-                       pBuf)))))
+                       (eenvExtend env (pNp par) (pNl par) pv owner)
+                       pBuf owner)))))
 
 
 ; "blockL(p0: i64, p1: i64, ...):\n" — the loop-header block declaration.
@@ -5871,9 +5954,12 @@
                          (prependClosureParam userParams)
                          userParams)
     (let m (listLen emitParams)
+    (let owner             (listNew 16)
     (let rawBuf            (malloc (imul m 8))
+    (let _                 (emitOwnerPush owner rawBuf)
     (let widBuf            (malloc (imul m 8))
-    (let envFull           (allocParamVids cwStart emitParams m rawBuf widBuf)
+    (let _                 (emitOwnerPush owner widBuf)
+    (let envFull           (allocParamVids cwStart emitParams m rawBuf widBuf owner)
     ; T13 (P2): closureVid is v0 when takesClosure=1 (raw vid
     ; of the __closure param, before sextend — Ptr params don't
     ; get widened). When takesClosure=0, closureVid is -1
@@ -5912,10 +5998,10 @@
     ; lookup falls through to eenv.
     (let env (if (icmpEq selfNp 0)
                  envFull
-                 (eenvExtend envFull selfNp selfNl closureVid))
+                 (eenvExtend envFull selfNp selfNl closureVid owner))
     (let fnRefs              (listNew 4)
     (let dataRefs            (listNew 4)
-    (let _                   (collectRefs body fnRefs dataRefs)
+    (let _                   (collectRefs body fnRefs dataRefs owner)
     ; T12: collect FnType-typed parameters into paramSigs and
     ; build feenv. sigIdx values for paramSigs start at
     ; (listLen fnRefs) per N1.
@@ -5925,7 +6011,7 @@
                                                    captures
                                                    (listLen captures)
                                                    (listLen fnRefs)
-                                                   paramSigs)
+                                                   paramSigs owner)
     ; T14a (substrate finding 2026-05-23): a TCallIndirect with
     ; a TVar callee needs the callee's (sigIdx, sig) recoverable
     ; via recoverIndirectCallSig. The TVar branch reads feenv;
@@ -5958,7 +6044,7 @@
                     (let sigIdxSelf (iadd (listLen fnRefs)
                                             (listLen paramSigs))
                       (let _ (listPush paramSigs sig)
-                        (feenvExtend feenv0 selfNp selfNl sigIdxSelf sig))))
+                        (feenvExtend feenv0 selfNp selfNl sigIdxSelf sig owner))))
     ; T13 (P2): ctx carries capturesTable and closureVid so
     ; emitValue's TVar arm dispatches captured-name reads to
     ; closure-slot loads.
@@ -5966,7 +6052,7 @@
     ; a loop-header sentinel (-1 = not loop-converted). The eligible path below
     ; rebuilds ctx with the real loop-header id once blockL is allocated.
     (let ctx (emitCtx sig unit fnRefs dataRefs feenv paramSigs
-                       captures closureVid vt np nl -1)
+                       captures closureVid vt np nl -1 owner)
     ; -- header --
     (let cw2 (cwCstr cwStart (addrOf clFnPct))
     (let cw3 (cwBytes cw2 np nl)
@@ -6025,28 +6111,31 @@
                      (k49rRevLoopInfo body emitParams m np nl)
                      0)
     (let cwf (if (icmpNe appNumInfo 0)
-                 (k49aEmitFusedAppNum cwe m rawBuf widBuf)
+                 (k49aEmitFusedAppNum cwe m rawBuf widBuf owner)
                  (if (icmpEq loopEligible 1)
                  (if (icmpNe fillInfo 0)
                      (k44EmitFillLoop cwe ctx emitParams m rawBuf widBuf body fillInfo)
                      (if (icmpNe appendInfo 0)
-                         (k46EmitAppendLoop cwe m rawBuf widBuf)
+                         (k46EmitAppendLoop cwe m rawBuf widBuf owner)
                          (if (icmpNe litInfo 0)
-                             (k47mEmitExpectLoop cwe m rawBuf widBuf)
+                             (k47mEmitExpectLoop cwe m rawBuf widBuf owner)
                              (if (icmpNe digitInfo 0)
-                                 (k49dEmitDigitLoop cwe m rawBuf widBuf)
+                                 (k49dEmitDigitLoop cwe m rawBuf widBuf owner)
                                  (if (icmpNe revInfo 0)
-                                     (k49rEmitRevLoop cwe m rawBuf widBuf)
+                                     (k49rEmitRevLoop cwe m rawBuf widBuf owner)
                                      (let hdr   (cwFreshB cwe)
-                                       (let pBuf (allocLoopVids cwe m)
+                                       (let pBuf (allocLoopVids cwe m owner)
                                          (let cwL3 (cwWriteInitialJump cwe hdr rawBuf widBuf m)
                                            (let cwL4 (cwWriteLoopHeader cwL3 hdr pBuf m)
-                                             (let envL (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
+                                             (let envL (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf owner)
                                                (let ctxL (ecWithLoop ctx hdr)
                                                  (emitTail cwL4 envL ctxL body))))))))))))
                  (emitTail cwe env ctx body)))
     ; -- closing brace --
-      (cwCstr cwf (addrOf clCloseBrace))))))))))))))))))))))))))))))))))))))))))))))))))))))
+      (let cwClose (cwCstr cwf (addrOf clCloseBrace))
+        (let _ (emitFreeNonNull fillInfo)
+          (let _ (emitFreeOwned owner)
+            cwClose))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 
 
