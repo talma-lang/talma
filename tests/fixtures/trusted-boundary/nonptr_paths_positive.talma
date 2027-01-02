@@ -1,0 +1,18 @@
+(use "std/buffer")
+(data Pair (MkPair (a i64) (b i64)))
+(defn pick ((p Pair)) i64
+  (match p
+    ((MkPair a b) (iadd a b))
+    (_ 0)))
+(defn main () i32
+  (let s "x"
+    (let b (bufNew 4)
+      (let n (bufLen b)
+        (let p (mkPair 1 2)
+          (let (x y) (tuple 3 4)
+            (let t (tuple (iadd x y) (pick p))
+              (let _ (match b
+                       ((MkBuffer len cap data) (iadd len (iadd cap n)))
+                       (_ 0))
+                (let _ (iadd (getField t 0) (getField t 1))
+                  (if (icmpEq (stringLen s) 1) 0 1))))))))))

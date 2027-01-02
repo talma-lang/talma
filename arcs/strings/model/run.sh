@@ -60,7 +60,7 @@ build() {
 # run_case <fixture> <lib-or-mutated-lib> -> prints the exit code
 run_case() {
   local fixture=$1 lib=$2 bin=$SCRATCH/case
-  { cat "$lib"; echo; cat "$fixture"; } > "$SCRATCH/joined.talma"
+  { printf '(trusted)\n'; cat "$lib"; echo; cat "$fixture"; } > "$SCRATCH/joined.talma"
   build "$SCRATCH/joined.talma" "$bin" || { echo "BUILD"; return; }
   set +e
   "$bin" >/dev/null 2>&1

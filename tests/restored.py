@@ -530,7 +530,7 @@ def suite_s4() -> None:
     # w4_bjq splices the shared JSON escape library (pre-cleanup S3LIB), which
     # is already the legacy fixture tests/fixtures/legacy/json_escape.talma.
     spliced = SCRATCH / "s4-w4-bjq.talma"
-    spliced.write_bytes(JSON_LIB.read_bytes() + b"\n" + fixture("s4/w4_bjq.talma").read_bytes())
+    spliced.write_bytes(b"(trusted)\n" + JSON_LIB.read_bytes() + b"\n" + fixture("s4/w4_bjq.talma").read_bytes())
     _, w4bin = compile_source(spliced, "s4-w4-bjq", link=True)
     assert w4bin is not None
     require(run_command([str(w4bin)]).returncode == 0, "s4-w4-bjq failed")
@@ -597,7 +597,7 @@ def suite_s4() -> None:
     data = JSON_LIB.read_bytes()
     changed = data.replace(b"(if (iand (icmpGe hi 55296) (icmpLe hi 56319))", b"(if 0", 1)
     require(changed != data, "s4-W4 mutation matched no source text")
-    json_mut.write_bytes(changed + b"\n" + fixture("s4/w4_bjq.talma").read_bytes())
+    json_mut.write_bytes(b"(trusted)\n" + changed + b"\n" + fixture("s4/w4_bjq.talma").read_bytes())
     _, w4fbin = compile_source(json_mut, "s4-w4-fault", link=True)
     assert w4fbin is not None
     require(run_command([str(w4fbin)]).returncode != 0, "s4-W4 fault still passed")
@@ -3015,7 +3015,7 @@ def suite_r3() -> None:
     data = fixture("r3/owned_node_list.talma").read_bytes()
     changed = data.replace(b"(mustEq v1 11)", b"(mustEq v1 12)", 1)
     require(changed != data, "r3 fixture mutation matched no source text")
-    mutated.write_bytes(changed)
+    mutated.write_bytes(b"(trusted)\n" + changed)
     _, binary = compile_source(mutated, "r3-node-list-fault", link=True)
     assert binary is not None
     require(run_command([str(binary)]).returncode != 0, "r3 node-list fault still exited 0")
@@ -4671,7 +4671,7 @@ def suite_h2_wordlit_length() -> None:
     require(text.count(old_guard) == 1,
             "h2wl-fault-source-off-by-one: mutation did not match once")
     mutated = SCRATCH / "h2wl-guard-source-offbyone.talma"
-    mutated.write_text(text.replace(old_guard, "(if (icmpGt (iadd i k) limit)", 1), encoding="utf-8")
+    mutated.write_text("(trusted)\n" + text.replace(old_guard, "(if (icmpGt (iadd i k) limit)", 1), encoding="utf-8")
     _, mutated_bin = compile_source(
         mutated, "h2wl-fault-source-off-by-one-run",
         compiler=COMPILER, include_roots=[ROOT / "stdlib" / "lib"],
@@ -5480,8 +5480,9 @@ def suite_lookup_index() -> None:
     # duplicate externs). Parent and child reject identically.
     for name in ("dup_defn", "dup_extern", "dup_empty_extern"):
         data = fixture(f"lookup-index/{name}.talma").read_bytes()
+        child_data = b"(trusted) " + data
         parent_proc = run_command([str(parent_compiler)], input_data=data)
-        child_proc = run_command([str(COMPILER)], input_data=data)
+        child_proc = run_command([str(COMPILER)], input_data=child_data)
         require(parent_proc.returncode != 0 and child_proc.returncode == parent_proc.returncode,
                 f"lookup-index-{name}: rejection rc parent={parent_proc.returncode} child={child_proc.returncode}")
         require(parent_proc.stderr == child_proc.stderr,
@@ -5498,7 +5499,7 @@ def suite_lookup_index() -> None:
                              *, duplicate_accept: bool = False) -> None:
         mutant = fault_compiler_edits(edits, tag)
         if duplicate_accept:
-            proc = run_command([str(mutant)], input_data=fixture(fixture_rel).read_bytes())
+            proc = run_command([str(mutant)], input_data=b"(trusted) " + fixture(fixture_rel).read_bytes())
             require(proc.returncode == 0 and proc.stdout,
                     f"{tag}: mutant did not accept duplicate fixture rc={proc.returncode}")
             fault(tag)
@@ -6806,7 +6807,7 @@ def expect_fixture_mutation_fault(relative: str, tag: str, old: str, new: str,
         shutil.rmtree(root)
     root.mkdir(parents=True)
     target = root / Path(relative).name
-    target.write_text(source.replace(old, new, 1), encoding="utf-8")
+    target.write_text("(trusted)\n" + source.replace(old, new, 1), encoding="utf-8")
     _, binary = compile_source(target, f"mutfixture-{tag}", link=True)
     assert binary is not None
     proc = run_command([str(binary)])
@@ -9496,8 +9497,8 @@ def lp_parent_state() -> dict:
             "70de460c9896a02b7ff7a6960afa5668c4b28611cd7b5406ce962872db3df3ec",
             f"loader-pair-lifetime: elab-structures ledger row changed: {elab_row[0:4]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2654888 and digest(seed_bytes) ==
-            "39b489218709b64c9f30a55868089d04b9754a2a1933739db1b9b756c734d2f9",
+    require(len(seed_bytes) == 2674546 and digest(seed_bytes) ==
+            "8c4bce7a430900034a1df9eb1431904fc4427f3724ae406eb4f428273c0799a7",
             "loader-pair-lifetime: current seed mismatch")
     require(index >= 1, "loader-pair-lifetime: ledger row has no parent tier row")
     parent_row = rows[index - 1]
@@ -9571,7 +9572,7 @@ def suite_loader_pair_lifetime() -> None:
             "88b334a5f5d8c90de521e0d7b93b9053f575d5183b315fd472493a8caeaeadb2",
             "loader-pair-lifetime: compiler root source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "loader.talma").read_bytes()) ==
-            "788445c014bebb468bf82731eba76ad99e8af1eed291241344e2d61788054004",
+            "078617a64ee1421e1f5a171ea4104ed76ff29360a8d71cf777e427ae89744f8b",
             "loader-pair-lifetime: loader source hash changed")
     parent_state = lp_parent_state()
     parent_compiler = parent_state["compiler"]
@@ -9695,9 +9696,9 @@ def suite_loader_pair_lifetime() -> None:
     require(digest(parent_driver_clif.read_bytes()) ==
             "0625d0216d9f8730f23c367810a6363a6de667dabfb9f239382d105183784575",
             "loader-pair-lifetime: parent driver CLIF changed")
-    require(child_driver_clif.stat().st_size == 2655147
+    require(child_driver_clif.stat().st_size == 2674805
             and digest(child_driver_clif.read_bytes()) ==
-            "13b16cb5ee5d0a99530d85ccd44be8b9179a2c5f539f3449f1e18e611020dc5a",
+            "fea32ed7a1e07458cf87dbc0356853b424cac09018055f319ed5563eb8b52511",
             "loader-pair-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "lp-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()
@@ -9951,8 +9952,8 @@ def se_parent_state() -> dict:
             and row[4] == "current/lib/cmp/emit.talma",
             f"emit-structure-lifetime: ledger row changed: {row[:5]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2654888 and digest(seed_bytes) ==
-            "39b489218709b64c9f30a55868089d04b9754a2a1933739db1b9b756c734d2f9",
+    require(len(seed_bytes) == 2674546 and digest(seed_bytes) ==
+            "8c4bce7a430900034a1df9eb1431904fc4427f3724ae406eb4f428273c0799a7",
             "emit-structure-lifetime: current seed mismatch")
     matches = [i for i, item in enumerate(rows) if item[0] == "compiler-lifetime-loader-pairs"]
     require(len(matches) == 1, "emit-structure-lifetime: ledger has no unique parent row")
@@ -10090,7 +10091,7 @@ def suite_emit_structure_lifetime() -> None:
             "88b334a5f5d8c90de521e0d7b93b9053f575d5183b315fd472493a8caeaeadb2",
             "emit-structure-lifetime: compiler root source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "loader.talma").read_bytes()) ==
-            "788445c014bebb468bf82731eba76ad99e8af1eed291241344e2d61788054004",
+            "078617a64ee1421e1f5a171ea4104ed76ff29360a8d71cf777e427ae89744f8b",
             "emit-structure-lifetime: loader source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "emit.talma").read_bytes()) ==
             "f31d842242489c1b1930b99d3a29c8b0996a2b1f8be4c51e4b1f8eba1fdedd70",
@@ -10318,9 +10319,9 @@ def suite_emit_structure_lifetime() -> None:
             and digest(parent_driver_clif.read_bytes()) ==
             "971b205daa4123ed0ae7bcc8226d97b1b433396bb38748063369c71f05a202b5",
             "emit-structure-lifetime: parent driver CLIF changed")
-    require(child_driver_clif.stat().st_size == 2655147
+    require(child_driver_clif.stat().st_size == 2674805
             and digest(child_driver_clif.read_bytes()) ==
-            "13b16cb5ee5d0a99530d85ccd44be8b9179a2c5f539f3449f1e18e611020dc5a",
+            "fea32ed7a1e07458cf87dbc0356853b424cac09018055f319ed5563eb8b52511",
             "emit-structure-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "se-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()
@@ -10596,8 +10597,8 @@ def es_parent_state() -> dict:
             and row[4] == "current/lib/cmp/elab.talma",
             f"elab-scope-lifetime: current ledger row changed: {row[:5]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2654888 and digest(seed_bytes) ==
-            "39b489218709b64c9f30a55868089d04b9754a2a1933739db1b9b756c734d2f9",
+    require(len(seed_bytes) == 2674546 and digest(seed_bytes) ==
+            "8c4bce7a430900034a1df9eb1431904fc4427f3724ae406eb4f428273c0799a7",
             "elab-scope-lifetime: current seed mismatch")
     matches = [i for i, item in enumerate(rows)
                if item[0] == "compiler-lifetime-emit-structures"]
@@ -10739,7 +10740,7 @@ def suite_elab_scope_lifetime() -> None:
             "88b334a5f5d8c90de521e0d7b93b9053f575d5183b315fd472493a8caeaeadb2",
             "elab-scope-lifetime: compiler root source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "loader.talma").read_bytes()) ==
-            "788445c014bebb468bf82731eba76ad99e8af1eed291241344e2d61788054004",
+            "078617a64ee1421e1f5a171ea4104ed76ff29360a8d71cf777e427ae89744f8b",
             "elab-scope-lifetime: loader source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "emit.talma").read_bytes()) ==
             "f31d842242489c1b1930b99d3a29c8b0996a2b1f8be4c51e4b1f8eba1fdedd70",
@@ -10882,20 +10883,20 @@ def suite_elab_scope_lifetime() -> None:
     require(parent_self_run.stdout == seed_bytes and child_self_run.stdout == seed_bytes,
             "elab-scope-lifetime: interposed self-compile output differs from seed")
     require(parent_self_totals == {
-        "malloc": 1504835, "free": 121070, "live": 1383765, "invalid_free": 0, "double_free": 0,
-        "requested_bytes": 72040944, "freed_requested_bytes": 20002952,
-        "live_requested_bytes": 52037992, "peak_live_requested_bytes": 60492728,
+        "malloc": 1516355, "free": 121816, "live": 1394539, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 72447896, "freed_requested_bytes": 20028208,
+        "live_requested_bytes": 52419688, "peak_live_requested_bytes": 60873096,
     }, f"elab-scope-lifetime: parent self totals changed: {parent_self_totals}")
     require(child_self_totals == {
-        "malloc": 1504854, "free": 135624, "live": 1369230, "invalid_free": 0, "double_free": 0,
-        "requested_bytes": 72311232, "freed_requested_bytes": 20622080,
-        "live_requested_bytes": 51689152, "peak_live_requested_bytes": 60143888,
+        "malloc": 1516374, "free": 136480, "live": 1379894, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 72718184, "freed_requested_bytes": 20649976,
+        "live_requested_bytes": 52068208, "peak_live_requested_bytes": 60521616,
     }, f"elab-scope-lifetime: child self totals changed: {child_self_totals}")
-    require(parent_self_totals["live"] - child_self_totals["live"] == 14535
-            and parent_self_totals["live_requested_bytes"] - child_self_totals["live_requested_bytes"] == 348840,
+    require(parent_self_totals["live"] - child_self_totals["live"] == 14645
+            and parent_self_totals["live_requested_bytes"] - child_self_totals["live_requested_bytes"] == 351480,
             "elab-scope-lifetime: self-compile scope reduction changed")
     require(es_scope_live_symbols(parent_compiler, SCRATCH / "cl-report-es-self-parent")
-            == {"D$$cmp_2felab$$scopeExtend": (14168, 340032)},
+            == {"D$$cmp_2felab$$scopeExtend": (14278, 342672)},
             "elab-scope-lifetime: self-compile parent attribution changed")
     require(es_scope_live_symbols(COMPILER, SCRATCH / "cl-report-es-self-child") == {},
             "elab-scope-lifetime: self-compile child retains live scope cells")
@@ -10922,9 +10923,9 @@ def suite_elab_scope_lifetime() -> None:
             and digest(parent_driver_clif.read_bytes()) ==
             "156585d5ff75542a0aa455902bfc3ae28520120c169bcf4435a24b28fc164283",
             "elab-scope-lifetime: parent driver CLIF changed")
-    require(child_driver_clif.stat().st_size == 2655147
+    require(child_driver_clif.stat().st_size == 2674805
             and digest(child_driver_clif.read_bytes()) ==
-            "13b16cb5ee5d0a99530d85ccd44be8b9179a2c5f539f3449f1e18e611020dc5a",
+            "fea32ed7a1e07458cf87dbc0356853b424cac09018055f319ed5563eb8b52511",
             "elab-scope-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "es-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()
@@ -11354,7 +11355,7 @@ def suite_rc_scratch_lifetime() -> None:
             "88b334a5f5d8c90de521e0d7b93b9053f575d5183b315fd472493a8caeaeadb2",
             "rc-scratch-lifetime: compiler root source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "loader.talma").read_bytes()) ==
-            "788445c014bebb468bf82731eba76ad99e8af1eed291241344e2d61788054004",
+            "078617a64ee1421e1f5a171ea4104ed76ff29360a8d71cf777e427ae89744f8b",
             "rc-scratch-lifetime: loader source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "emit.talma").read_bytes()) ==
             "f31d842242489c1b1930b99d3a29c8b0996a2b1f8be4c51e4b1f8eba1fdedd70",
@@ -11385,8 +11386,8 @@ def suite_rc_scratch_lifetime() -> None:
             and row[4] == "current/lib/cmp/rc.talma",
             f"rc-scratch-lifetime: current ledger row changed: {row[:5]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2654888 and digest(seed_bytes) ==
-            "39b489218709b64c9f30a55868089d04b9754a2a1933739db1b9b756c734d2f9",
+    require(len(seed_bytes) == 2674546 and digest(seed_bytes) ==
+            "8c4bce7a430900034a1df9eb1431904fc4427f3724ae406eb4f428273c0799a7",
             "rc-scratch-lifetime: current seed mismatch")
     parent_state = rc_parent_state()
     parent_compiler = parent_state["compiler"]
@@ -11520,14 +11521,14 @@ def suite_rc_scratch_lifetime() -> None:
     require(parent_self_run.stdout == seed_bytes and child_self_run.stdout == seed_bytes,
             "rc-scratch-lifetime: interposed self-compile output differs from seed")
     require(parent_self_totals == {
-        "malloc": 1504847, "free": 135250, "live": 1369597, "invalid_free": 0, "double_free": 0,
-        "requested_bytes": 72302984, "freed_requested_bytes": 20605024,
-        "live_requested_bytes": 51697960, "peak_live_requested_bytes": 60152696,
+        "malloc": 1516367, "free": 136106, "live": 1380261, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 72709936, "freed_requested_bytes": 20632920,
+        "live_requested_bytes": 52077016, "peak_live_requested_bytes": 60530424,
     }, f"rc-scratch-lifetime: parent self totals changed: {parent_self_totals}")
     require(child_self_totals == {
-        "malloc": 1504854, "free": 135624, "live": 1369230, "invalid_free": 0, "double_free": 0,
-        "requested_bytes": 72311232, "freed_requested_bytes": 20622080,
-        "live_requested_bytes": 51689152, "peak_live_requested_bytes": 60143888,
+        "malloc": 1516374, "free": 136480, "live": 1379894, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 72718184, "freed_requested_bytes": 20649976,
+        "live_requested_bytes": 52068208, "peak_live_requested_bytes": 60521616,
     }, f"rc-scratch-lifetime: child self totals changed: {child_self_totals}")
     require(parent_self_totals["live"] - child_self_totals["live"] == 367
             and parent_self_totals["live_requested_bytes"]
@@ -11569,9 +11570,9 @@ def suite_rc_scratch_lifetime() -> None:
             and digest(parent_driver_clif.read_bytes()) ==
             "e590386ed9121a798210cd7f7bbec6ab9924706e961469b65bfab1a672e8710c",
             "rc-scratch-lifetime: parent driver CLIF changed")
-    require(child_driver_clif.stat().st_size == 2655147
+    require(child_driver_clif.stat().st_size == 2674805
             and digest(child_driver_clif.read_bytes()) ==
-            "13b16cb5ee5d0a99530d85ccd44be8b9179a2c5f539f3449f1e18e611020dc5a",
+            "fea32ed7a1e07458cf87dbc0356853b424cac09018055f319ed5563eb8b52511",
             "rc-scratch-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "rc-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()
@@ -11851,6 +11852,13 @@ def suite_trusted_boundary() -> None:
             f"trusted-boundary pointer-free unmarked: rc={pproc.returncode} out={pproc.stdout!r}")
     positive("tb-pointer-free-unmarked")
 
+    _, npbin = compile_fixture("trusted-boundary/nonptr_paths_positive.talma", "tb-nonptr-paths")
+    assert npbin is not None
+    npproc = run_command([str(npbin)])
+    require(npproc.returncode == 0 and npproc.stdout == b"",
+            f"trusted-boundary nonptr paths: rc={npproc.returncode} out={npproc.stdout!r}")
+    positive("tb-nonptr-paths-positive")
+
     for rel, tag in (
         ("non_first_marker.talma", "tb-non-first-marker"),
         ("duplicate_marker.talma", "tb-duplicate-marker"),
@@ -11876,6 +11884,8 @@ def suite_trusted_boundary() -> None:
         ("raw_ptr_return.talma", "tb-raw-ptr-return"),
         ("raw_ptr_data.talma", "tb-raw-ptr-data"),
         ("raw_ptr_fntype.talma", "tb-raw-ptr-fntype"),
+        ("raw_ptr_nested_fntype.talma", "tb-raw-ptr-nested-fntype"),
+        ("raw_ptr_fntype_ret.talma", "tb-raw-ptr-fntype-ret"),
     ):
         expect_compile_error(
             f"trusted-boundary/{rel}", tag,
@@ -11886,6 +11896,14 @@ def suite_trusted_boundary() -> None:
                          "tb-pointer-arith-add", "pointer arithmetic requires trusted module: iadd")
     expect_compile_error("trusted-boundary/pointer_arithmetic_sub.talma",
                          "tb-pointer-arith-sub", "pointer arithmetic requires trusted module: isub")
+    for rel, tag in (
+        ("pointer_arithmetic_match_binder.talma", "tb-pointer-arith-match-binder"),
+        ("pointer_arithmetic_destructure_let.talma", "tb-pointer-arith-destructure-let"),
+        ("pointer_arithmetic_getfield.talma", "tb-pointer-arith-getfield"),
+        ("pointer_arithmetic_getfield_nested.talma", "tb-pointer-arith-getfield-nested"),
+    ):
+        expect_compile_error(f"trusted-boundary/{rel}", tag,
+                             "pointer arithmetic requires trusted module: iadd")
 
     for op in ("loadI8", "loadI32", "loadI64", "loadPtr",
                "storeI8", "storeI32", "storeI64", "storePtr"):
@@ -11898,6 +11916,10 @@ def suite_trusted_boundary() -> None:
                          "tb-extern-decl", "extern declaration requires trusted module: foo")
     expect_compile_error("trusted-boundary/extern_call.talma",
                          "tb-extern-call", "extern call requires trusted module: foo")
+    expect_compile_error("trusted-boundary/prelude_exit_call.talma",
+                         "tb-prelude-exit-call", "extern call requires trusted module: exit")
+    expect_compile_error("trusted-boundary/prelude_memcpy_call.talma",
+                         "tb-prelude-memcpy-call", "extern call requires trusted module: memcpy")
     expect_compile_error("trusted-boundary/malloc_call.talma",
                          "tb-malloc-call", "allocator call requires trusted module: malloc")
     expect_compile_error("trusted-boundary/free_call.talma",
@@ -11921,6 +11943,47 @@ def suite_trusted_boundary() -> None:
             f"tb-allowance-module-compiles: rc={allowance.returncode}")
     fault("tb-allowance-module-compiles")
 
+    raw_stdin = run_command(
+        [str(COMPILER)], input_data=fixture("trusted-boundary/stdin_raw.talma").read_bytes())
+    require(raw_stdin.returncode != 0
+            and b"extern declaration requires trusted module: exit" in raw_stdin.stderr
+            and not raw_stdin.stdout,
+            f"tb-stdin-raw-reject: rc={raw_stdin.returncode} err={raw_stdin.stderr[:200]!r}")
+    positive("tb-stdin-raw-reject")
+    prelude_stdin = run_command(
+        [str(COMPILER)], input_data=fixture("trusted-boundary/prelude_exit_call.talma").read_bytes())
+    require(prelude_stdin.returncode != 0
+            and b"extern call requires trusted module: exit" in prelude_stdin.stderr
+            and not prelude_stdin.stdout,
+            f"tb-stdin-prelude-exit-reject: rc={prelude_stdin.returncode} err={prelude_stdin.stderr[:200]!r}")
+    positive("tb-stdin-prelude-exit-reject")
+    marked_stdin = run_command(
+        [str(COMPILER)],
+        input_data=b"(trusted)\n" + fixture("trusted-boundary/stdin_raw.talma").read_bytes())
+    require(marked_stdin.returncode == 0 and marked_stdin.stdout and not marked_stdin.stderr,
+            f"tb-stdin-marked-positive: rc={marked_stdin.returncode} err={marked_stdin.stderr[:200]!r}")
+    positive("tb-stdin-marked-positive")
+
+    raw_ptr_bytes = fixture("trusted-boundary/raw_ptr_param.talma").read_bytes()
+    for fake in ("literal_search.talma", "s4-w4-bjq.talma", "single_250.talma", "checked_copy.talma"):
+        fake_path = SCRATCH / fake
+        fake_path.write_bytes(raw_ptr_bytes)
+        proc = run_command([str(COMPILER), *include_args(), str(fake_path)])
+        require(proc.returncode != 0
+                and b"raw pointer type requires trusted module: ptr in module " in proc.stderr
+                and not proc.stdout,
+                f"tb-outside-unique-{fake}: rc={proc.returncode} err={proc.stderr[:200]!r}")
+        positive(f"tb-outside-unique-{fake}")
+    mod_fake = SCRATCH / "mod_10" / "main.talma"
+    mod_fake.parent.mkdir(parents=True, exist_ok=True)
+    mod_fake.write_bytes(raw_ptr_bytes)
+    mod_proc = run_command([str(COMPILER), *include_args(), str(mod_fake)])
+    require(mod_proc.returncode != 0
+            and b"raw pointer type requires trusted module: ptr in module " in mod_proc.stderr
+            and not mod_proc.stdout,
+            f"tb-outside-unique-mod_10: rc={mod_proc.returncode} err={mod_proc.stderr[:200]!r}")
+    positive("tb-outside-unique-mod_10")
+
     # Compiler mutants: each builds, accepts its target fixture, and the
     # unmutated child rejects the same fixture with the named diagnostic.
     ptr_old = "(mlDieTrustedName (sLine t) (sCol t) (addrOf mlErrRawPtrPrefix) kp kl)"
@@ -11932,6 +11995,13 @@ def suite_trusted_boundary() -> None:
     require(rejected.returncode != 0
             and (ptr_module + "tests/fixtures/trusted-boundary/raw_ptr_param.talma").encode() in rejected.stderr,
             f"tb-mutant-raw-ptr: unmutated child did not reject rc={rejected.returncode}")
+    nested_accepted = compile_proc("trusted-boundary/raw_ptr_nested_fntype.talma", compiler=mutant)
+    nested_rejected = compile_proc("trusted-boundary/raw_ptr_nested_fntype.talma")
+    require(nested_accepted.returncode == 0 and nested_accepted.stdout and not nested_accepted.stderr,
+            f"tb-mutant-raw-ptr-nested: mutant did not accept rc={nested_accepted.returncode} err={nested_accepted.stderr[:120]!r}")
+    require(nested_rejected.returncode != 0
+            and (ptr_module + "tests/fixtures/trusted-boundary/raw_ptr_nested_fntype.talma").encode() in nested_rejected.stderr,
+            f"tb-mutant-raw-ptr-nested: unmutated child did not reject rc={nested_rejected.returncode}")
     fault("tb-mutant-remove-unmarked-raw-ptr-rejection")
 
     marker_old = "(iand (icmpEq i 0)\n                        (iand (icmpEq (loadI64 (iadd form 24)) 1)\n                              (icmpEq trust 0)))"
@@ -11955,6 +12025,46 @@ def suite_trusted_boundary() -> None:
             and b"raw builtin requires trusted module: stringCopy" in rejected.stderr,
             f"tb-mutant-raw-builtin: unmutated child did not reject rc={rejected.returncode}")
     fault("tb-mutant-admit-raw-builtin")
+
+    match_old = "(let e (mlNsFindValue mod vp vl)"
+    mutant = fault_compiler_edits([("lib/cmp/loader.talma", match_old, "(let e 0")], "tb-mutant-match-binder")
+    accepted = compile_proc("trusted-boundary/pointer_arithmetic_match_binder.talma", compiler=mutant)
+    rejected = compile_proc("trusted-boundary/pointer_arithmetic_match_binder.talma")
+    require(accepted.returncode == 0 and accepted.stdout and not accepted.stderr,
+            f"tb-mutant-match-binder: mutant did not accept rc={accepted.returncode} err={accepted.stderr[:120]!r}")
+    require(rejected.returncode != 0
+            and b"pointer arithmetic requires trusted module: iadd" in rejected.stderr,
+            f"tb-mutant-match-binder: unmutated child did not reject rc={rejected.returncode}")
+    fault("tb-mutant-match-pattern-provenance")
+
+    tuple_old = "(mlRawRegAlloc (tuple elem rest))"
+    mutant = fault_compiler_edits([("lib/cmp/loader.talma", tuple_old, "0")], "tb-mutant-tuple-shape")
+    for rel, tag in (
+        ("pointer_arithmetic_destructure_let.talma", "tb-mutant-tuple-destructure"),
+        ("pointer_arithmetic_getfield.talma", "tb-mutant-tuple-getfield"),
+    ):
+        accepted = compile_proc(f"trusted-boundary/{rel}", compiler=mutant)
+        rejected = compile_proc(f"trusted-boundary/{rel}")
+        require(accepted.returncode == 0 and accepted.stdout and not accepted.stderr,
+                f"{tag}: mutant did not accept rc={accepted.returncode} err={accepted.stderr[:120]!r}")
+        require(rejected.returncode != 0
+                and b"pointer arithmetic requires trusted module: iadd" in rejected.stderr,
+                f"{tag}: unmutated child did not reject rc={rejected.returncode}")
+    fault("tb-mutant-tuple-provenance")
+
+    prelude_old = "(mlDie (sLine node) (sCol node) (addrOf mlErrExternCall) hp hl)"
+    mutant = fault_compiler_edits([("lib/cmp/loader.talma", prelude_old, "0")], "tb-mutant-prelude-extern")
+    for rel, tag, diag in (
+        ("prelude_exit_call.talma", "tb-mutant-prelude-exit", b"extern call requires trusted module: exit"),
+        ("prelude_memcpy_call.talma", "tb-mutant-prelude-memcpy", b"extern call requires trusted module: memcpy"),
+    ):
+        accepted = compile_proc(f"trusted-boundary/{rel}", compiler=mutant)
+        rejected = compile_proc(f"trusted-boundary/{rel}")
+        require(accepted.returncode == 0 and accepted.stdout and not accepted.stderr,
+                f"{tag}: mutant did not accept rc={accepted.returncode} err={accepted.stderr[:120]!r}")
+        require(rejected.returncode != 0 and diag in rejected.stderr,
+                f"{tag}: unmutated child did not reject rc={rejected.returncode}")
+    fault("tb-mutant-prelude-extern-call")
 
 
 SUITES = (

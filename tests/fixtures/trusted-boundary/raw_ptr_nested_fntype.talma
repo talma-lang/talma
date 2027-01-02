@@ -1,0 +1,2 @@
+(defn f ((g (FnType (i64) (FnType (ptr) i64)))) i64 0)
+(defn main () i32 0)

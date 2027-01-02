@@ -1377,7 +1377,7 @@ def check_output_parity(
     changed = data.replace(b"(storeI8 110 (iadd buf p))", b"(storeI8 111 (iadd buf p))", 1)
     if changed == data:
         raise ParentError("parity fault mutation matched nothing")
-    fault_source.write_bytes(changed)
+    fault_source.write_bytes(b"(trusted)\n" + changed)
     _, fault_bin = compile_source(
         fault_source,
         "parity-workload-fault",

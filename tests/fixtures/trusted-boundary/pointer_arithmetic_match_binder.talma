@@ -1,0 +1,6 @@
+(use "std/buffer")
+(defn main () i32
+  (let b (bufNew 8)
+    (match b
+      ((MkBuffer len cap data) (let _ (iadd data 8) 0))
+      (_ 0))))

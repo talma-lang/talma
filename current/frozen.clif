@@ -358,9 +358,6 @@
 ;@data B$$cmp_2fbytes$$mlPathWorkloads "benchmarks/workloads/\0"
 ;@data B$$cmp_2fbytes$$mlPathStrings "benchmarks/strings/\0"
 ;@data B$$cmp_2fbytes$$mlPathArcs "arcs/prereqs/lib/\0"
-;@data B$$cmp_2fbytes$$mlRootMod10Key "mod_10/main.talma\0"
-;@data B$$cmp_2fbytes$$mlRootMod20Key "mod_20/main.talma\0"
-;@data B$$cmp_2fbytes$$mlRootMod40Key "mod_40/main.talma\0"
 ;@data B$$cmp_2funroll$$inlBiIadd "iadd\0"
 ;@data B$$cmp_2funroll$$inlBiIsub "isub\0"
 ;@data B$$cmp_2funroll$$inlBiImul "imul\0"
@@ -400,11 +397,11 @@
 ;@data B$$cmp_2femit$$k44ClVconstLanesOpen "vconst.i8x16 [\0"
 ;@data B$$cmp_2femit$$clDirNoinlineSp ";@noinline \0"
 ;@data B$$cmp_2fprelude$$allocExternPrelude "(extern \"malloc\" ((size i64)) ptr)\0"
-;@data B$$cmp_2floader$$mlTrustState "................"
+;@data B$$cmp_2floader$$mlTrustState "........................"
 ;@data B$$cmp_2floader$$mlAllowMTable "aarbitrary_guard_modbcmp/basecmp/borrowcmp/boundscmp/bytescmp/datacmp/diagcmp/elabcmp/emitcmp/lexercmp/loadercmp/monocmp/namescmp/parsercmp/preludecmp/rccmp/reusecmp/typecheckcmp/typescmp/unrolllibalibbliststd/argsstd/arraystd/bufferstd/bytesstd/comparestd/dirstd/dirrawstd/envstd/errorstd/falliblestd/iostd/mapstd/numstd/optionstd/osstd/pathstd/plat/dirstd/plat/envstd/plat/falliblestd/plat/iostd/plat/statstd/pre/btree_mapstd/resultstd/scanstd/setstd/sortstd/statstd/sysstd/viewtypeszbufmodzmodzq_modzz_shape_mod"
 ;@data B$$cmp_2floader$$mlAllowMLens ");)02210000120123.1512,,,01213/2/14.//2.044935920/00/0-/,.4"
-;@data B$$cmp_2floader$$mlAllowRTable "arcs/prereqs/lib/std/pre/btree_map.talmaarcs/prereqs/lib/std/pre/btree_set.talmaarcs/prereqs/lib/std/pre/champ_map.talmaarcs/prereqs/lib/std/pre/champ_set.talmabenchmarks/strings/a7/shape_a.talmabenchmarks/strings/a7/shape_b.talmabenchmarks/strings/a7/shape_b_raw.talmabenchmarks/strings/build_fmt/build_fmt.talmabenchmarks/strings/build_fmt/build_fmt_s4.talmabenchmarks/strings/format_ops/format_ops.talmabenchmarks/strings/format_ops_raw.talmabenchmarks/strings/json_escape_ops/json_escape_ops.talmabenchmarks/strings/str_ops/str_ops.talmabenchmarks/strings/utf8_ops/utf8_ops.talmabenchmarks/strings/utf8_ops/utf8_ops_raw.talmabenchmarks/strings/view_ops/view_drop_last.talmabenchmarks/strings/view_ops/view_drop_live.talmabenchmarks/strings/view_ops/view_ops.talmabenchmarks/strings/view_ops/view_ops_raw.talmabenchmarks/strings/wc_bytes/wc.talmabenchmarks/strings/wc_bytes/wc_str.talmabenchmarks/workloads/dir_walk/dir_walk.talmabenchmarks/workloads/dir_walk/safe/dir_walk.talmabenchmarks/workloads/expr_interp/expr_interp.talmabenchmarks/workloads/expr_interp/safe/expr_interp.talmabenchmarks/workloads/json_filter/json_filter.talmabenchmarks/workloads/json_filter/safe/json_filter.talmabenchmarks/workloads/literal_search/literal_search.talmabenchmarks/workloads/literal_search/safe/literal_search.talmabenchmarks/workloads/sort_map/safe/sort_map.talmabenchmarks/workloads/sort_map/sort_map.talmacheck_single_250.talmachecked_compare.talmachecked_copy.talmachecked_scan.talmacurrent/src/compiler.talmaf013_data_no_malloc.talma.fault.talmaf020_literal_temp.talma.fault.talmaf027_errcode_min.talma.fault.talmaf045_tail_builder.talma.fault.talmaf061_raw_ptr_field.talma.fault.talmaf069_i64min.talma.fault.talmaf077_tuple_no_malloc.talma.fault.talmaf078_nested_let_control.talma.fault.talmaf078_stat_binding_drop.talma.fault.talmaf079_buffer_rebuild_control.talma.fault.talmaf079_buffer_rebuild_drop.talma.fault.talmah2wl-guard-source-offbyone.talmak10_dir_walk_probe.talma.fault.talmak11_inline_probe.talma.fault.talmak12_inline_probe.talma.fault.talmak13_byte_mask_probe.talma.fault.talmak14_select_probe.talma.fault.talmak20_growth_ownership.talma.fault.talmak8_compiler_probe.talma.fault.talmak9_compiler_probe.talma.fault.talmalegacy-s3-model-fault.talmalegacy-s3-model.talmalegacy-u12-json.talmalegacy-u13-json-source.talmalegacy-u7-fault.talmalegacy-u7-json.talmalegacy-u7-parse.talmalegacy-u8-fault.talmalegacy-u8-json.talmalegacy-v6-16.talmalegacy-v6-256.talmalegacy-v6-4096.talmalegacy-v6-fault.talmaliteral_search.fault.talmaliteral_search.talmamod_10/main.talmamod_20/main.talmamod_40/main.talmamodule-fault-basic_root.talmamodule-fault-mod_bytes.talmamodule-fault-mod_chain.talmamodule-fault-mod_data.talmamodule-fault-mod_diamond.talmamodule-fault-mod_empty.talmamodule-fault-mod_enc.talmamodule-fault-mod_gen.talmamodule-fault-mod_prio.talmamodule-fault-mod_redata.talmamodule-fault-mod_reexport.talmamodule-fault-mod_shadow.talmamodule-fault-prec_builtin.talmamodule-fault-prec_export.talmamodule-fault-prec_local.talmamodule-fault-prec_single_builtin.talmamodule-fault-prec_single_exit.talmamodule-fault-prec_type.talmamodule-fault-root_export.talmaowned_diag_helper_param.talma.fault.talmar3-node-list-fault.talmas3-model-lone-low.talmas4-w4-bjq.talmas4-w4-json-fault.talmasingle_1000.talmasingle_250.talmasingle_500.talmastdintests/fixtures/borrow-rc/alias_chain.talmatests/fixtures/borrow-rc/alias_control.talmatests/fixtures/borrow-rc/alias_letif_bind.talmatests/fixtures/borrow-rc/alias_letif_call.talmatests/fixtures/borrow-rc/alias_mixed_fresh.talmatests/fixtures/borrow-rc/alias_mixed_handle.talmatests/fixtures/borrow-rc/alias_mixed_letif.talmatests/fixtures/borrow-rc/alias_mixed_switch.talmatests/fixtures/borrow-rc/alias_mixed_switch_fresh.talmatests/fixtures/borrow-rc/alias_shapes.talmatests/fixtures/borrow-rc/alias_switch_bind.talmatests/fixtures/borrow-rc/alias_switch_bind_free.talmatests/fixtures/borrow-rc/alias_switch_call.talmatests/fixtures/borrow-rc/alias_switch_call_free.talmatests/fixtures/borrow-rc/alias_switch_root.talmatests/fixtures/borrow-rc/escape_alias.talmatests/fixtures/borrow-rc/escape_new.talmatests/fixtures/borrow-rc/match_drop_statpath.talmatests/fixtures/borrow-rc/non_escaping.talmatests/fixtures/borrow-rc/positive.talmatests/fixtures/borrow-rc/reuse.talmatests/fixtures/c1/boundary_nested.talmatests/fixtures/c1/option_result_error.talmatests/fixtures/c1/string_payload.talmatests/fixtures/c2/boundary.talmatests/fixtures/c2/loop.talmatests/fixtures/c2/positive.talmatests/fixtures/c2/trap_append_neg.talmatests/fixtures/c2/trap_append_overflow.talmatests/fixtures/c2/trap_append_overflow2.talmatests/fixtures/c2/utf8_invalid.talmatests/fixtures/c2/utf8_noalloc.talmatests/fixtures/c2/utf8_valid_big.talmatests/fixtures/c3/arr_rebuild.talmatests/fixtures/c3/boundary.talmatests/fixtures/c3/loop.talmatests/fixtures/c3/positive.talmatests/fixtures/c4/cmp_null_zero.talmatests/fixtures/c4/compare_positive.talmatests/fixtures/c4/sort_boundary.talmatests/fixtures/c4/sort_empty_one.talmatests/fixtures/c4/sort_empty_one_control.talmatests/fixtures/c4/sort_positive.talmatests/fixtures/c4/trap_cmpbytes_neg_a.talmatests/fixtures/c4/trap_cmpbytes_neg_b.talmatests/fixtures/c4/trap_cmpbytes_null_a.talmatests/fixtures/c4/trap_cmpbytes_null_b.talmatests/fixtures/c5/map_absent_control.talmatests/fixtures/c5/map_absent_remove.talmatests/fixtures/c5/map_alloc_shapes.talmatests/fixtures/c5/map_boundary.talmatests/fixtures/c5/map_positive.talmatests/fixtures/c5/map_string_drop.talmatests/fixtures/c5/use_map.talmatests/fixtures/c6/map_set_coexist.talmatests/fixtures/c6/set_absent_control.talmatests/fixtures/c6/set_absent_remove.talmatests/fixtures/c6/set_alloc_shapes.talmatests/fixtures/c6/set_boundary.talmatests/fixtures/c6/set_duplicate_control.talmatests/fixtures/c6/set_duplicate_insert.talmatests/fixtures/c6/set_option_only.talmatests/fixtures/c6/set_positive.talmatests/fixtures/c6/set_string_drop.talmatests/fixtures/c6/use_set.talmatests/fixtures/c7/fallible_args_bytes.talmatests/fixtures/c7/fallible_dir.talmatests/fixtures/c7/fallible_env.talmatests/fixtures/c7/fallible_io.talmatests/fixtures/c7/fallible_path.talmatests/fixtures/c7/fallible_stat.talmatests/fixtures/c7/use_fallible.talmatests/fixtures/checked-bulk/positive_eq.talmatests/fixtures/checked-bulk/positive_set.talmatests/fixtures/checked-bulk/trap_eq_a_len.talmatests/fixtures/checked-bulk/trap_eq_apos_hi.talmatests/fixtures/checked-bulk/trap_eq_apos_neg.talmatests/fixtures/checked-bulk/trap_eq_apos_overflow.talmatests/fixtures/checked-bulk/trap_eq_b_len.talmatests/fixtures/checked-bulk/trap_eq_bpos_hi.talmatests/fixtures/checked-bulk/trap_eq_bpos_neg.talmatests/fixtures/checked-bulk/trap_eq_n_neg.talmatests/fixtures/checked-bulk/trap_eq_n_overflow.talmatests/fixtures/checked-bulk/trap_eq_zero_len_bpos_hi.talmatests/fixtures/checked-bulk/trap_eq_zero_len_off_hi.talmatests/fixtures/checked-bulk/trap_set_dpos_hi.talmatests/fixtures/checked-bulk/trap_set_dpos_neg.talmatests/fixtures/checked-bulk/trap_set_dpos_overflow.talmatests/fixtures/checked-bulk/trap_set_dst_len.talmatests/fixtures/checked-bulk/trap_set_n_neg.talmatests/fixtures/checked-bulk/trap_set_n_overflow.talmatests/fixtures/checked-bulk/trap_set_overlap.talmatests/fixtures/checked-bulk/trap_set_spos_hi.talmatests/fixtures/checked-bulk/trap_set_spos_neg.talmatests/fixtures/checked-bulk/trap_set_src_len.talmatests/fixtures/checked-bulk/trap_set_zero_len_off_hi.talmatests/fixtures/checked-bulk/trap_set_zero_len_spos_hi.talmatests/fixtures/compiler-lifetime/lex_parse_positive.talmatests/fixtures/current/f013_data_no_malloc.talmatests/fixtures/current/f020_literal_temp.talmatests/fixtures/current/f027_errcode_min.talmatests/fixtures/current/f045_tail_builder.talmatests/fixtures/current/f061_raw_ptr_field.talmatests/fixtures/current/f069_i64min.talmatests/fixtures/current/f077_tuple_no_malloc.talmatests/fixtures/current/f078_nested_let_control.talmatests/fixtures/current/f078_stat_binding_drop.talmatests/fixtures/current/f079_buffer_rebuild_control.talmatests/fixtures/current/f079_buffer_rebuild_drop.talmatests/fixtures/current/k10_dir_walk_probe.talmatests/fixtures/current/k11_inline_probe.talmatests/fixtures/current/k12_inline_probe.talmatests/fixtures/current/k13_byte_mask_probe.talmatests/fixtures/current/k14_select_probe.talmatests/fixtures/current/k20_growth_ownership.talmatests/fixtures/current/k8_compiler_probe.talmatests/fixtures/current/k9_compiler_probe.talmatests/fixtures/current/multi_compile_driver.talmatests/fixtures/current/owned_diag_helper_param.talmatests/fixtures/elab-scope/positive.talmatests/fixtures/emit-lifetime/emit_pair_positive.talmatests/fixtures/emit-lifetime/emit_positive.talmatests/fixtures/emit-structure/positive.talmatests/fixtures/f080/capture_indirect.talmatests/fixtures/f080/control_indirect.talmatests/fixtures/f080/letcall_direct.talmatests/fixtures/h2-append-pack/app_pack.talmatests/fixtures/h2-append-pack/app_pack_bounds.talmatests/fixtures/h2-append-pack/app_pack_short.talmatests/fixtures/h2-digit-fuse/appnum_edges.talmatests/fixtures/h2-digit-fuse/appnum_fallback.talmatests/fixtures/h2-digit-fuse/appnum_trap_guard.talmatests/fixtures/h2-digit-fuse/appnum_trap_null.talmatests/fixtures/h2-digit-onepass/fallback.talmatests/fixtures/h2-digit-onepass/guard_page.talmatests/fixtures/h2-digit-onepass/onepass_edges.talmatests/fixtures/h2-digit-onepass/onepass_positive.talmatests/fixtures/h2-digit-onepass/trap_null.talmatests/fixtures/h2-digit-onepass/trap_page_end.talmatests/fixtures/h2-num-inline/fallback_no_data_ref.talmatests/fixtures/h2-num-inline/fallback_shape.talmatests/fixtures/h2-num-inline/num_accum_positive.talmatests/fixtures/h2-wordlit-length/fallback_nonunique.talmatests/fixtures/h2-wordlit-length/fallback_shape.talmatests/fixtures/h2-wordlit-length/fallback_unguarded.talmatests/fixtures/h2-wordlit-length/guard_page.talmatests/fixtures/h2-wordlit-length/short_canary.talmatests/fixtures/h2-wordlit-length/wordlit_positive.talmatests/fixtures/ir-bounds/arbitrary_guard_mod.talmatests/fixtures/ir-bounds/canary_boundary.talmatests/fixtures/ir-bounds/cost_model.talmatests/fixtures/ir-bounds/cost_rejected_checked.talmatests/fixtures/ir-bounds/facts_shadow.talmatests/fixtures/ir-bounds/hoist_positive.talmatests/fixtures/ir-bounds/hoist_shadow.talmatests/fixtures/ir-bounds/hoist_trap.talmatests/fixtures/ir-bounds/proven_range.talmatests/fixtures/ir-bounds/small_accessor.talmatests/fixtures/ir-bounds/small_accessor_canary.talmatests/fixtures/ir-bounds/small_accessor_store.talmatests/fixtures/ir-bounds/small_accessor_trap.talmatests/fixtures/ir-bounds/store_order.talmatests/fixtures/ir-bounds/trap_oob.talmatests/fixtures/legacy/json_escape.talmatests/fixtures/legacy/string/json_escape_s3.talmatests/fixtures/legacy/string/json_parse_only.talmatests/fixtures/legacy/string/u11_decode_pure.talmatests/fixtures/legacy/string/u11_pure.talmatests/fixtures/legacy/string/u12_iter.talmatests/fixtures/legacy/string/u12_trunc.talmatests/fixtures/legacy/string/u1_valid.talmatests/fixtures/legacy/string/u2_wrappers.talmatests/fixtures/legacy/string/u3_copy_big.talmatests/fixtures/legacy/string/u3_copy_empty.talmatests/fixtures/legacy/string/u3_copy_invalid.talmatests/fixtures/legacy/string/u3_copy_neg.talmatests/fixtures/legacy/string/u3_copy_ok.talmatests/fixtures/legacy/string/u4_decode.talmatests/fixtures/legacy/string/u5_iter.talmatests/fixtures/legacy/string/u6_encode.talmatests/fixtures/legacy/string/u9_s3_only.talmatests/fixtures/legacy/view/view_bounds_ok.talmatests/fixtures/legacy/view/view_byte_empty.talmatests/fixtures/legacy/view/view_bytes.talmatests/fixtures/legacy/view/view_field.talmatests/fixtures/legacy/view/view_field_fault.talmatests/fixtures/legacy/view/view_layout.talmatests/fixtures/legacy/view/view_len_max.talmatests/fixtures/legacy/view/view_len_neg.talmatests/fixtures/legacy/view/view_nested.talmatests/fixtures/legacy/view/view_nested_owner.talmatests/fixtures/legacy/view/view_nocopy.talmatests/fixtures/legacy/view/view_nontrigger.talmatests/fixtures/legacy/view/view_off_gt.talmatests/fixtures/legacy/view/view_off_max.talmatests/fixtures/legacy/view/view_off_min.talmatests/fixtures/legacy/view/view_off_neg.talmatests/fixtures/legacy/view/view_oob_len.talmatests/fixtures/legacy/view/view_oob_len5.talmatests/fixtures/legacy/view/view_oob_neg1.talmatests/fixtures/legacy/view/view_oob_neg100.talmatests/fixtures/legacy/view/view_overlap.talmatests/fixtures/legacy/view/view_owner_live.talmatests/fixtures/legacy/view/view_param.talmatests/fixtures/legacy/view/view_poison_owner.talmatests/fixtures/legacy/view/view_poison_view.talmatests/fixtures/legacy/view/view_result.talmatests/fixtures/legacy/view/view_share_balanced.talmatests/fixtures/legacy/view/view_share_fault.talmatests/fixtures/legacy/view/view_slice_len_max.talmatests/fixtures/legacy/view/view_slice_len_neg.talmatests/fixtures/legacy/view/view_slice_off_gt.talmatests/fixtures/legacy/view/view_slice_off_max.talmatests/fixtures/legacy/view/view_slice_off_neg.talmatests/fixtures/legacy/view/view_slice_sum_gt.talmatests/fixtures/legacy/view/view_sum_gt.talmatests/fixtures/legacy/view/view_transmute.talmatests/fixtures/legacy/view/view_trap_alloc.talmatests/fixtures/legacy/view/view_unroll.talmatests/fixtures/loader-pair/positive.talmatests/fixtures/lookup-index/dup_empty_extern.talmatests/fixtures/lookup-index/dup_extern.talmatests/fixtures/lookup-index/empty_name_extern.talmatests/fixtures/lookup-index/lookup_positive.talmatests/fixtures/m2/args_api.talmatests/fixtures/m2/args_width/main.talmatests/fixtures/m2/err_main_sig/argc_i64.talmatests/fixtures/m2/err_main_sig/arity3.talmatests/fixtures/m2/err_main_sig/swapped.talmatests/fixtures/m2/valid_main_names.talmatests/fixtures/m2/valid_main_twoarg.talmatests/fixtures/m3/bytes_api.talmatests/fixtures/m3/path_api.talmatests/fixtures/m4/io_fdloop.talmatests/fixtures/m4/io_files.talmatests/fixtures/m4/io_perm.talmatests/fixtures/m4/io_streams.talmatests/fixtures/m4/io_write_modes.talmatests/fixtures/m4/sys_constants.talmatests/fixtures/m5/env_api.talmatests/fixtures/m6/stat_api.talmatests/fixtures/m6/stat_into_api.talmatests/fixtures/m6/stat_perm.talmatests/fixtures/m7/dir_api.talmatests/fixtures/m7/dir_err.talmatests/fixtures/m7/dir_fdloop.talmatests/fixtures/m7/dir_perm.talmatests/fixtures/m7/dir_raw_api.talmatests/fixtures/m7/dir_validate.talmatests/fixtures/m8/app/main.talmatests/fixtures/m8/fail_link.talmatests/fixtures/m8/order_app/main.talmatests/fixtures/modules/basic_root.talmatests/fixtures/modules/err_late_arity/main.talmatests/fixtures/modules/err_priv_data/a.talmatests/fixtures/modules/mod_after/r/main.talmatests/fixtures/modules/mod_bytes/main.talmatests/fixtures/modules/mod_chain/main.talmatests/fixtures/modules/mod_data/main.talmatests/fixtures/modules/mod_data/types.talmatests/fixtures/modules/mod_diamond/main.talmatests/fixtures/modules/mod_empty/main.talmatests/fixtures/modules/mod_enc/main.talmatests/fixtures/modules/mod_extconf/a.talmatests/fixtures/modules/mod_extconf/b.talmatests/fixtures/modules/mod_extdedup/a.talmatests/fixtures/modules/mod_extdedup/b.talmatests/fixtures/modules/mod_extprivate/a.talmatests/fixtures/modules/mod_gen/list.talmatests/fixtures/modules/mod_gen/main.talmatests/fixtures/modules/mod_prec_builtin/a.talmatests/fixtures/modules/mod_prec_builtin/main.talmatests/fixtures/modules/mod_prec_exit/a.talmatests/fixtures/modules/mod_prec_export/a.talmatests/fixtures/modules/mod_prec_export/main.talmatests/fixtures/modules/mod_prec_local/main.talmatests/fixtures/modules/mod_prec_type/a.talmatests/fixtures/modules/mod_prec_type/main.talmatests/fixtures/modules/mod_prio/r/main.talmatests/fixtures/modules/mod_redata/a.talmatests/fixtures/modules/mod_redata/main.talmatests/fixtures/modules/mod_reexport/main.talmatests/fixtures/modules/mod_search/r/main.talmatests/fixtures/modules/mod_shadow/main.talmatests/fixtures/modules/prec_single_builtin.talmatests/fixtures/modules/prec_single_exit.talmatests/fixtures/modules/root_export_main.talmatests/fixtures/modules/stdin_repr.talmatests/fixtures/ns-lookup-index/kind_precedence.talmatests/fixtures/ns-lookup-index/liba.talmatests/fixtures/ns-lookup-index/libb.talmatests/fixtures/ns-lookup-index/main.talmatests/fixtures/o1/os_boundary.talmatests/fixtures/o2/env_equiv.talmatests/fixtures/o2/env_matrix.talmatests/fixtures/o2/io_equiv.talmatests/fixtures/o2/io_fdloop.talmatests/fixtures/o2/io_matrix.talmatests/fixtures/o2/io_modes.talmatests/fixtures/o3/dir_equiv.talmatests/fixtures/o3/dir_fdloop.talmatests/fixtures/o3/dir_matrix.talmatests/fixtures/o3/dir_perm.talmatests/fixtures/o3/stat_alloc.talmatests/fixtures/o3/stat_equiv.talmatests/fixtures/o3/stat_matrix.talmatests/fixtures/o3/stat_perm.talmatests/fixtures/o4/fplat_args_bytes.talmatests/fixtures/o4/fplat_dir.talmatests/fixtures/o4/fplat_env.talmatests/fixtures/o4/fplat_equiv_fs.talmatests/fixtures/o4/fplat_equiv_ioenv.talmatests/fixtures/o4/fplat_io.talmatests/fixtures/o4/fplat_path.talmatests/fixtures/o4/fplat_stat.talmatests/fixtures/o4/use_fallible.talmatests/fixtures/o5/platform.talmatests/fixtures/o5/usermod/main.talmatests/fixtures/platform/os_abi_probe_linux-glibc-aarch64.talmatests/fixtures/platform/os_abi_probe_linux-glibc-x86_64.talmatests/fixtures/platform/platform.talmatests/fixtures/platform/tailcall.talmatests/fixtures/r2/cmp_bytes_props.talmatests/fixtures/r2/cmp_bytes_trap_neg_a.talmatests/fixtures/r2/cmp_bytes_trap_neg_b.talmatests/fixtures/r2/cmp_bytes_trap_null_a.talmatests/fixtures/r2/cmp_bytes_trap_null_b.talmatests/fixtures/r2/cmp_i64_props.talmatests/fixtures/r2/cmp_string_props.talmatests/fixtures/r2/malformed_cmp_props.talmatests/fixtures/r2/map_props.talmatests/fixtures/r2/set_props.talmatests/fixtures/r2/sort_props.talmatests/fixtures/r3/owned_alias_move.talmatests/fixtures/r3/owned_map_adt.talmatests/fixtures/r3/owned_map_keys.talmatests/fixtures/r3/owned_map_values.talmatests/fixtures/r3/owned_node_list.talmatests/fixtures/r3/owned_set_string.talmatests/fixtures/r3/owned_wrapper_adt.talmatests/fixtures/r3/raw_array_buffer.talmatests/fixtures/r3/transient_builder_probe.talmatests/fixtures/r4/error_variants.talmatests/fixtures/r4/fallible_args_bytes.talmatests/fixtures/r4/fallible_dir.talmatests/fixtures/r4/fallible_env.talmatests/fixtures/r4/fallible_io.talmatests/fixtures/r4/fallible_path.talmatests/fixtures/r4/fallible_stat.talmatests/fixtures/r4/map_channels.talmatests/fixtures/r4/no_partial_write.talmatests/fixtures/r4/option_result_accessors.talmatests/fixtures/r4/set_channels.talmatests/fixtures/r4/trap_buf_append_neg.talmatests/fixtures/r4/trap_buf_append_overflow.talmatests/fixtures/range-check/equal_bounds.talmatests/fixtures/range-check/fallback_eq.talmatests/fixtures/range-check/fallback_mismatch.talmatests/fixtures/range-check/fallback_negative.talmatests/fixtures/range-check/fallback_nested.talmatests/fixtures/range-check/fallback_nonliteral.talmatests/fixtures/range-check/fallback_predicates.talmatests/fixtures/range-check/fallback_reversed.talmatests/fixtures/range-check/positive.talmatests/fixtures/raw-scratch/ill_formed_utf8.talmatests/fixtures/raw-scratch/missing_default.talmatests/fixtures/raw-scratch/no_leaf.talmatests/fixtures/raw-scratch/positive.talmatests/fixtures/rc-scratch/positive.talmatests/fixtures/s1/copy_big.talmatests/fixtures/s1/copy_empty.talmatests/fixtures/s1/copy_neg.talmatests/fixtures/s1/copy_valid.talmatests/fixtures/s1/drop3.talmatests/fixtures/s1/flat_25.talmatests/fixtures/s1/g9_transmute.talmatests/fixtures/s1/idx_ok.talmatests/fixtures/s1/layout.talmatests/fixtures/s1/lit_bad_80.talmatests/fixtures/s1/lit_bad_overlong.talmatests/fixtures/s1/lit_bad_surrogate.talmatests/fixtures/s1/lit_bad_trunc.talmatests/fixtures/s1/lit_utf8.talmatests/fixtures/s1/oob_len.talmatests/fixtures/s1/oob_len5.talmatests/fixtures/s1/oob_neg1.talmatests/fixtures/s1/oob_neg100.talmatests/fixtures/s1/poison.talmatests/fixtures/s1/share_balanced.talmatests/fixtures/s1/share_fault.talmatests/fixtures/s1/w_field.talmatests/fixtures/s1/w_field_fault.talmatests/fixtures/s1/wc_field.talmatests/fixtures/s4/w1_scalar.talmatests/fixtures/s4/w2_int.talmatests/fixtures/s4/w3_nontrap.talmatests/fixtures/s4/w3_trap_atgtcap.talmatests/fixtures/s4/w3_trap_atneg.talmatests/fixtures/s4/w3_trap_capneg.talmatests/fixtures/s4/w3_trap_intcap.talmatests/fixtures/s4/w3_trap_s_atgtcap.talmatests/fixtures/s4/w3_trap_s_atneg.talmatests/fixtures/s4/w3_trap_s_capneg.talmatests/fixtures/s4/w3_trap_scalarcap.talmatests/fixtures/s4/w4_bjq.talmatests/fixtures/s4/w6_both.talmatests/fixtures/s4/w6_format_only.talmatests/fixtures/s4/w6_int_only.talmatests/fixtures/s4/w8_conv.talmatests/fixtures/s4/w8_format_pure.talmatests/fixtures/tw3/ascii_byte_list.talmatests/fixtures/tw3/high_byte_data.talmatests/fixtures/tw3/tw3_alias_back.talmatests/fixtures/tw3/tw3_empty.talmatests/fixtures/tw3/tw3_external.talmatests/fixtures/tw3/tw3_fixture.talmatests/fixtures/tw3/tw3_shape_branch.talmatests/fixtures/tw3/tw3_shape_call.talmatests/fixtures/tw3/tw3_shape_lambda.talmatests/fixtures/tw3/tw3_shape_lambda_dead.talmatests/fixtures/tw3/tw3_shape_repeat.talmatests/fixtures/tw3/tw3_shape_temp.talmatests/fixtures/tw3/tw3_shape_tuple.talmatests/fixtures/tw3/tw3_strlit.talmatests/fixtures/tw3/tw3_trap_app.talmatests/fixtures/tw3/tw3_trap_expect.talmatests/fixtures/tw3/tw3_unique.talmatests/fixtures/tw3/tw3_writable.talmatests/fixtures/tw3/wildcard_probe.talmatests/fixtures/vector_fill/fallback_noncanonical_shape.talmatests/fixtures/vector_fill/fallback_nonlow_consumer.talmatests/fixtures/vector_fill/vec_c13_k300.talmatests/fixtures/vector_fill/vec_c37_k11.talmatests/fixtures/vector_fill/vec_c5_k7.talmatests/fixtures/views-bulk/bulk_positive.talmatests/fixtures/views-bulk/num_format_positive.talmatests/fixtures/views-bulk/num_parse_positive.talmatests/fixtures/views-bulk/num_parse_trap_positive.talmatests/fixtures/views-bulk/trap_find_byte_gt.talmatests/fixtures/views-bulk/trap_find_byte_gt_zero.talmatests/fixtures/views-bulk/trap_find_byte_neg.talmatests/fixtures/views-bulk/trap_find_n_neg.talmatests/fixtures/views-bulk/trap_find_n_overflow.talmatests/fixtures/views-bulk/trap_find_n_past.talmatests/fixtures/views-bulk/trap_find_off_gt.talmatests/fixtures/views-bulk/trap_find_off_max.talmatests/fixtures/views-bulk/trap_find_off_min.talmatests/fixtures/views-bulk/trap_find_off_neg.talmatests/fixtures/views-bulk/trap_num_format_capacity.talmatests/fixtures/views-bulk/trap_num_format_min_capacity.talmatests/fixtures/views-bulk/trap_num_format_neg_capacity.talmatests/fixtures/views-bulk/trap_num_format_pos_end.talmatests/fixtures/views-bulk/trap_num_format_pos_max.talmatests/fixtures/views-bulk/trap_num_format_pos_min.talmatests/fixtures/views-bulk/trap_num_format_pos_neg.talmatests/fixtures/views-bulk/trap_num_format_pos_past.talmatests/fixtures/views-bulk/trap_num_parse_n_neg.talmatests/fixtures/views-bulk/trap_num_parse_n_overflow.talmatests/fixtures/views-bulk/trap_num_parse_n_past.talmatests/fixtures/views-bulk/trap_num_parse_off_gt.talmatests/fixtures/views-bulk/trap_num_parse_off_min.talmatests/fixtures/views-bulk/trap_num_parse_off_neg.talmatests/fixtures/views-bulk/trap_num_ptrap_empty.talmatests/fixtures/views-bulk/trap_num_ptrap_invalid.talmatests/fixtures/views-bulk/trap_num_ptrap_min_overflow.talmatests/fixtures/views-bulk/trap_num_ptrap_overflow.talmatests/fixtures/views-bulk/trap_num_ptrap_plus.talmatests/fixtures/views-bulk/trap_num_ptrap_range.talmatests/fixtures/views-bulk/trap_num_ptrap_trailing.talmatests/fixtures/views-bulk/trap_view_continuation_start.talmatests/fixtures/views-bulk/trap_view_end_nonboundary.talmatests/fixtures/views-bulk/trap_view_invalid_utf8.talmatests/fixtures/views-bulk/trap_view_len_max.talmatests/fixtures/views-bulk/trap_view_len_neg.talmatests/fixtures/views-bulk/trap_view_len_past.talmatests/fixtures/views-bulk/trap_view_off_gt.talmatests/fixtures/views-bulk/trap_view_off_max.talmatests/fixtures/views-bulk/trap_view_off_min.talmatests/fixtures/views-bulk/trap_view_off_neg.talmatests/fixtures/views-bulk/trap_view_off_nonboundary.talmatests/fixtures/views-bulk/trap_view_overflow_pair.talmatests/fixtures/views-bulk/trap_view_truncated_tail.talmatests/fixtures/views-bulk/view_boundary_noalloc.talmatests/fixtures/views-bulk/view_boundary_positive.talmatests/fixtures/views-bulk/view_nested_deep.talmatests/fixtures/waist-bulk-slice/canary_guard_page.talmatests/fixtures/waist-bulk-slice/checked_compare.talmatests/fixtures/waist-bulk-slice/checked_copy.talmatests/fixtures/waist-bulk-slice/checked_scan.talmatests/fixtures/waist-bulk-slice/trap_compare_len.talmatests/fixtures/waist-bulk-slice/trap_copy_overlap.talmatests/fixtures/waist-bulk-slice/trap_scan_byte.talmatests/fixtures/waist-bulk-specialize/canary_boundary.talmatests/fixtures/waist-bulk-specialize/literal_fold.talmatests/fixtures/waist-bulk-specialize/ownership_copy.talmatests/fixtures/waist-bulk-specialize/positive_copy_compare.talmatests/fixtures/waist-bulk-specialize/shadow_adversarial.talmatests/fixtures/waist-bulk-specialize/trap_guard_page.talmatests/fixtures/waist-bulk-specialize/trap_neg_length.talmatests/fixtures/waist-bulk-specialize/trap_neg_offset.talmatests/fixtures/waist-bulk-specialize/trap_neg_runtime.talmatests/fixtures/waist-bulk-specialize/trap_oob_literal.talmatests/fixtures/waist-bulk-specialize/trap_oob_runtime.talmatests/fixtures/waist-bulk-specialize/trap_overlap.talmatests/fixtures/waist-bulk-specialize/trap_store_before_trap.talmatests/fixtures/waist-bulk-specialize/zbufmod.talmatests/fixtures/waist-bulk-specialize/zmod.talmatests/fixtures/waist-checked-range/iand_no_fire.talmatests/fixtures/waist-checked-range/iand_trap.talmatests/fixtures/waist-checked-range/nested_only.talmatests/fixtures/waist-checked-range/nested_only_trap_negative.talmatests/fixtures/waist-checked-range/nested_only_trap_upper.talmatests/fixtures/waist-checked-range/ordered_ops.talmatests/fixtures/waist-checked-range/store_order.talmatests/fixtures/waist-checked-range/store_positive.talmatests/fixtures/waist-checked-range/trap137.talmatests/fixtures/waist-checked-range/trap_negative.talmatests/fixtures/waist-checked-range/trap_three.talmatests/fixtures/waist-checked-range/trap_upper.talmatests/fixtures/waist-checked-range/zz_shape_mod.talmatests/fixtures/waist-field-hoist/canary_boundary.talmatests/fixtures/waist-field-hoist/changed_handle_rec.talmatests/fixtures/waist-field-hoist/external_shadow_rec.talmatests/fixtures/waist-field-hoist/identity_setter.talmatests/fixtures/waist-field-hoist/narrow_first.talmatests/fixtures/waist-field-hoist/narrow_trap.talmatests/fixtures/waist-field-hoist/shadow_handle.talmatests/fixtures/waist-field-hoist/shadow_setter.talmatests/fixtures/waist-field-hoist/store_before_trap.talmatests/fixtures/waist-field-hoist/trap_oob.talmatests/fixtures/waist-field-hoist/value_position.talmatests/fixtures/waist-field-hoist/zq_mod.talmatrap_copy_overlap.talmatrap_scan_byte.talmau7-json.talmau8-json.talma"
-;@data B$$cmp_2floader$$mlAllowRLens "PPPPKKOTWVOaPRVXXRVLPTYZ`Z`afYT>=::BMKJKLENQPURHLJJMJNKKC==D=<==<:;<=B<999EDDCFDBBCEGEGFENKDFQ@?7>988-RTWWXYXY`SX^X^XSQZSOLOSNHDHOTULLNKHDHMPMNVMSSTTRQPLLOGORQPLUTOLOGSLLKMMLUVWYZ`WYZW]cbZ[aZX^ZZ[ZcdbXVUVWPY][a^WUUXUYVVY]P^XTRRPT[ZWZ][VX[_W[`Y^b^bY[`ZVQ]SUSQSU][ZROOYZZSSTSVVXZVUTRTUWXSSYTUUTZTXTUUUUVVXUXSZYT]Y[[Z[[ZTWXTQZT[YHOUSTPQIHIHGJNMGHMIGGJHKLHINOXTUSSRSUSQRRSSUQQWZTVYXTWTQTVVTXUUO]QQQKIJHIIHIJJHJJKIPIINQHJJLHLgfNNOTTUUMPSIIJPMNPOPQPWNSLLKMMLPWLSXUTZZX]]ZQXXPQPHJHJEGLFFJPQMHGHHJFNKGMHIFJOMNNQOPQFGNKGNPOOJMLQOQVQOPKMPKMOebUTRU[Z`Y_ZW]XXYYYaee````a]b^^__]_d`[]`eb_YYZXYYYb`a^_X`^ZZ_`]c`bifcccddd`jZW^Z]kh]]`X_[[^_bc_[Z]]aW^U?<55"
+;@data B$$cmp_2floader$$mlAllowRTable "tests/fixtures/harness/compiler-engine/check_single_250.talmatests/fixtures/harness/compiler-engine/mod_10/main.talmatests/fixtures/harness/compiler-engine/mod_20/main.talmatests/fixtures/harness/compiler-engine/mod_40/main.talmatests/fixtures/harness/compiler-engine/single_1000.talmatests/fixtures/harness/compiler-engine/single_250.talmatests/fixtures/harness/compiler-engine/single_500.talmaarcs/prereqs/lib/std/pre/btree_map.talmaarcs/prereqs/lib/std/pre/btree_set.talmaarcs/prereqs/lib/std/pre/champ_map.talmaarcs/prereqs/lib/std/pre/champ_set.talmabenchmarks/strings/a7/shape_a.talmabenchmarks/strings/a7/shape_b.talmabenchmarks/strings/a7/shape_b_raw.talmabenchmarks/strings/build_fmt/build_fmt.talmabenchmarks/strings/build_fmt/build_fmt_s4.talmabenchmarks/strings/format_ops/format_ops.talmabenchmarks/strings/format_ops_raw.talmabenchmarks/strings/json_escape_ops/json_escape_ops.talmabenchmarks/strings/str_ops/str_ops.talmabenchmarks/strings/utf8_ops/utf8_ops.talmabenchmarks/strings/utf8_ops/utf8_ops_raw.talmabenchmarks/strings/view_ops/view_drop_last.talmabenchmarks/strings/view_ops/view_drop_live.talmabenchmarks/strings/view_ops/view_ops.talmabenchmarks/strings/view_ops/view_ops_raw.talmabenchmarks/strings/wc_bytes/wc.talmabenchmarks/strings/wc_bytes/wc_str.talmabenchmarks/workloads/dir_walk/dir_walk.talmabenchmarks/workloads/dir_walk/safe/dir_walk.talmabenchmarks/workloads/expr_interp/expr_interp.talmabenchmarks/workloads/expr_interp/safe/expr_interp.talmabenchmarks/workloads/json_filter/json_filter.talmabenchmarks/workloads/json_filter/safe/json_filter.talmabenchmarks/workloads/literal_search/literal_search.talmabenchmarks/workloads/literal_search/safe/literal_search.talmabenchmarks/workloads/sort_map/safe/sort_map.talmabenchmarks/workloads/sort_map/sort_map.talmacurrent/src/compiler.talmatests/fixtures/borrow-rc/alias_chain.talmatests/fixtures/borrow-rc/alias_control.talmatests/fixtures/borrow-rc/alias_letif_bind.talmatests/fixtures/borrow-rc/alias_letif_call.talmatests/fixtures/borrow-rc/alias_mixed_fresh.talmatests/fixtures/borrow-rc/alias_mixed_handle.talmatests/fixtures/borrow-rc/alias_mixed_letif.talmatests/fixtures/borrow-rc/alias_mixed_switch.talmatests/fixtures/borrow-rc/alias_mixed_switch_fresh.talmatests/fixtures/borrow-rc/alias_shapes.talmatests/fixtures/borrow-rc/alias_switch_bind.talmatests/fixtures/borrow-rc/alias_switch_bind_free.talmatests/fixtures/borrow-rc/alias_switch_call.talmatests/fixtures/borrow-rc/alias_switch_call_free.talmatests/fixtures/borrow-rc/alias_switch_root.talmatests/fixtures/borrow-rc/escape_alias.talmatests/fixtures/borrow-rc/escape_new.talmatests/fixtures/borrow-rc/match_drop_statpath.talmatests/fixtures/borrow-rc/non_escaping.talmatests/fixtures/borrow-rc/positive.talmatests/fixtures/borrow-rc/reuse.talmatests/fixtures/c1/boundary_nested.talmatests/fixtures/c1/option_result_error.talmatests/fixtures/c1/string_payload.talmatests/fixtures/c2/boundary.talmatests/fixtures/c2/loop.talmatests/fixtures/c2/positive.talmatests/fixtures/c2/trap_append_neg.talmatests/fixtures/c2/trap_append_overflow.talmatests/fixtures/c2/trap_append_overflow2.talmatests/fixtures/c2/utf8_invalid.talmatests/fixtures/c2/utf8_noalloc.talmatests/fixtures/c2/utf8_valid_big.talmatests/fixtures/c3/arr_rebuild.talmatests/fixtures/c3/boundary.talmatests/fixtures/c3/loop.talmatests/fixtures/c3/positive.talmatests/fixtures/c4/cmp_null_zero.talmatests/fixtures/c4/compare_positive.talmatests/fixtures/c4/sort_boundary.talmatests/fixtures/c4/sort_empty_one.talmatests/fixtures/c4/sort_empty_one_control.talmatests/fixtures/c4/sort_positive.talmatests/fixtures/c4/trap_cmpbytes_neg_a.talmatests/fixtures/c4/trap_cmpbytes_neg_b.talmatests/fixtures/c4/trap_cmpbytes_null_a.talmatests/fixtures/c4/trap_cmpbytes_null_b.talmatests/fixtures/c5/map_absent_control.talmatests/fixtures/c5/map_absent_remove.talmatests/fixtures/c5/map_alloc_shapes.talmatests/fixtures/c5/map_boundary.talmatests/fixtures/c5/map_positive.talmatests/fixtures/c5/map_string_drop.talmatests/fixtures/c5/use_map.talmatests/fixtures/c6/map_set_coexist.talmatests/fixtures/c6/set_absent_control.talmatests/fixtures/c6/set_absent_remove.talmatests/fixtures/c6/set_alloc_shapes.talmatests/fixtures/c6/set_boundary.talmatests/fixtures/c6/set_duplicate_control.talmatests/fixtures/c6/set_duplicate_insert.talmatests/fixtures/c6/set_option_only.talmatests/fixtures/c6/set_positive.talmatests/fixtures/c6/set_string_drop.talmatests/fixtures/c6/use_set.talmatests/fixtures/c7/fallible_args_bytes.talmatests/fixtures/c7/fallible_dir.talmatests/fixtures/c7/fallible_env.talmatests/fixtures/c7/fallible_io.talmatests/fixtures/c7/fallible_path.talmatests/fixtures/c7/fallible_stat.talmatests/fixtures/c7/use_fallible.talmatests/fixtures/checked-bulk/positive_eq.talmatests/fixtures/checked-bulk/positive_set.talmatests/fixtures/checked-bulk/trap_eq_a_len.talmatests/fixtures/checked-bulk/trap_eq_apos_hi.talmatests/fixtures/checked-bulk/trap_eq_apos_neg.talmatests/fixtures/checked-bulk/trap_eq_apos_overflow.talmatests/fixtures/checked-bulk/trap_eq_b_len.talmatests/fixtures/checked-bulk/trap_eq_bpos_hi.talmatests/fixtures/checked-bulk/trap_eq_bpos_neg.talmatests/fixtures/checked-bulk/trap_eq_n_neg.talmatests/fixtures/checked-bulk/trap_eq_n_overflow.talmatests/fixtures/checked-bulk/trap_eq_zero_len_bpos_hi.talmatests/fixtures/checked-bulk/trap_eq_zero_len_off_hi.talmatests/fixtures/checked-bulk/trap_set_dpos_hi.talmatests/fixtures/checked-bulk/trap_set_dpos_neg.talmatests/fixtures/checked-bulk/trap_set_dpos_overflow.talmatests/fixtures/checked-bulk/trap_set_dst_len.talmatests/fixtures/checked-bulk/trap_set_n_neg.talmatests/fixtures/checked-bulk/trap_set_n_overflow.talmatests/fixtures/checked-bulk/trap_set_overlap.talmatests/fixtures/checked-bulk/trap_set_spos_hi.talmatests/fixtures/checked-bulk/trap_set_spos_neg.talmatests/fixtures/checked-bulk/trap_set_src_len.talmatests/fixtures/checked-bulk/trap_set_zero_len_off_hi.talmatests/fixtures/checked-bulk/trap_set_zero_len_spos_hi.talmatests/fixtures/compiler-lifetime/lex_parse_positive.talmatests/fixtures/current/f013_data_no_malloc.talmatests/fixtures/current/f020_literal_temp.talmatests/fixtures/current/f027_errcode_min.talmatests/fixtures/current/f045_tail_builder.talmatests/fixtures/current/f061_raw_ptr_field.talmatests/fixtures/current/f069_i64min.talmatests/fixtures/current/f077_tuple_no_malloc.talmatests/fixtures/current/f078_nested_let_control.talmatests/fixtures/current/f078_stat_binding_drop.talmatests/fixtures/current/f079_buffer_rebuild_control.talmatests/fixtures/current/f079_buffer_rebuild_drop.talmatests/fixtures/current/k10_dir_walk_probe.talmatests/fixtures/current/k11_inline_probe.talmatests/fixtures/current/k12_inline_probe.talmatests/fixtures/current/k13_byte_mask_probe.talmatests/fixtures/current/k14_select_probe.talmatests/fixtures/current/k20_growth_ownership.talmatests/fixtures/current/k8_compiler_probe.talmatests/fixtures/current/k9_compiler_probe.talmatests/fixtures/current/multi_compile_driver.talmatests/fixtures/current/owned_diag_helper_param.talmatests/fixtures/elab-scope/positive.talmatests/fixtures/emit-lifetime/emit_pair_positive.talmatests/fixtures/emit-lifetime/emit_positive.talmatests/fixtures/emit-structure/positive.talmatests/fixtures/f080/capture_indirect.talmatests/fixtures/f080/control_indirect.talmatests/fixtures/f080/letcall_direct.talmatests/fixtures/h2-append-pack/app_pack.talmatests/fixtures/h2-append-pack/app_pack_bounds.talmatests/fixtures/h2-append-pack/app_pack_short.talmatests/fixtures/h2-digit-fuse/appnum_edges.talmatests/fixtures/h2-digit-fuse/appnum_fallback.talmatests/fixtures/h2-digit-fuse/appnum_trap_guard.talmatests/fixtures/h2-digit-fuse/appnum_trap_null.talmatests/fixtures/h2-digit-onepass/fallback.talmatests/fixtures/h2-digit-onepass/guard_page.talmatests/fixtures/h2-digit-onepass/onepass_edges.talmatests/fixtures/h2-digit-onepass/onepass_positive.talmatests/fixtures/h2-digit-onepass/trap_null.talmatests/fixtures/h2-digit-onepass/trap_page_end.talmatests/fixtures/h2-num-inline/fallback_no_data_ref.talmatests/fixtures/h2-num-inline/fallback_shape.talmatests/fixtures/h2-num-inline/num_accum_positive.talmatests/fixtures/h2-wordlit-length/fallback_nonunique.talmatests/fixtures/h2-wordlit-length/fallback_shape.talmatests/fixtures/h2-wordlit-length/fallback_unguarded.talmatests/fixtures/h2-wordlit-length/guard_page.talmatests/fixtures/h2-wordlit-length/short_canary.talmatests/fixtures/h2-wordlit-length/wordlit_positive.talmatests/fixtures/harness/parent-workloads/child/literal_search/literal_search.talmatests/fixtures/harness/parent-workloads/parent/literal_search/literal_search.talmatests/fixtures/ir-bounds/arbitrary_guard_mod.talmatests/fixtures/ir-bounds/canary_boundary.talmatests/fixtures/ir-bounds/cost_model.talmatests/fixtures/ir-bounds/cost_rejected_checked.talmatests/fixtures/ir-bounds/facts_shadow.talmatests/fixtures/ir-bounds/hoist_positive.talmatests/fixtures/ir-bounds/hoist_shadow.talmatests/fixtures/ir-bounds/hoist_trap.talmatests/fixtures/ir-bounds/proven_range.talmatests/fixtures/ir-bounds/small_accessor.talmatests/fixtures/ir-bounds/small_accessor_canary.talmatests/fixtures/ir-bounds/small_accessor_store.talmatests/fixtures/ir-bounds/small_accessor_trap.talmatests/fixtures/ir-bounds/store_order.talmatests/fixtures/ir-bounds/trap_oob.talmatests/fixtures/legacy/json_escape.talmatests/fixtures/legacy/string/json_escape_s3.talmatests/fixtures/legacy/string/json_parse_only.talmatests/fixtures/legacy/string/u11_decode_pure.talmatests/fixtures/legacy/string/u11_pure.talmatests/fixtures/legacy/string/u12_iter.talmatests/fixtures/legacy/string/u12_trunc.talmatests/fixtures/legacy/string/u1_valid.talmatests/fixtures/legacy/string/u2_wrappers.talmatests/fixtures/legacy/string/u3_copy_big.talmatests/fixtures/legacy/string/u3_copy_empty.talmatests/fixtures/legacy/string/u3_copy_invalid.talmatests/fixtures/legacy/string/u3_copy_neg.talmatests/fixtures/legacy/string/u3_copy_ok.talmatests/fixtures/legacy/string/u4_decode.talmatests/fixtures/legacy/string/u5_iter.talmatests/fixtures/legacy/string/u6_encode.talmatests/fixtures/legacy/string/u9_s3_only.talmatests/fixtures/legacy/view/view_bounds_ok.talmatests/fixtures/legacy/view/view_byte_empty.talmatests/fixtures/legacy/view/view_bytes.talmatests/fixtures/legacy/view/view_field.talmatests/fixtures/legacy/view/view_field_fault.talmatests/fixtures/legacy/view/view_layout.talmatests/fixtures/legacy/view/view_len_max.talmatests/fixtures/legacy/view/view_len_neg.talmatests/fixtures/legacy/view/view_nested.talmatests/fixtures/legacy/view/view_nested_owner.talmatests/fixtures/legacy/view/view_nocopy.talmatests/fixtures/legacy/view/view_nontrigger.talmatests/fixtures/legacy/view/view_nosupply.talmatests/fixtures/legacy/view/view_off_gt.talmatests/fixtures/legacy/view/view_off_max.talmatests/fixtures/legacy/view/view_off_min.talmatests/fixtures/legacy/view/view_off_neg.talmatests/fixtures/legacy/view/view_only.talmatests/fixtures/legacy/view/view_oob_len.talmatests/fixtures/legacy/view/view_oob_len5.talmatests/fixtures/legacy/view/view_oob_neg1.talmatests/fixtures/legacy/view/view_oob_neg100.talmatests/fixtures/legacy/view/view_overlap.talmatests/fixtures/legacy/view/view_owner_live.talmatests/fixtures/legacy/view/view_param.talmatests/fixtures/legacy/view/view_poison_owner.talmatests/fixtures/legacy/view/view_poison_view.talmatests/fixtures/legacy/view/view_result.talmatests/fixtures/legacy/view/view_share_balanced.talmatests/fixtures/legacy/view/view_share_fault.talmatests/fixtures/legacy/view/view_slice_len_max.talmatests/fixtures/legacy/view/view_slice_len_neg.talmatests/fixtures/legacy/view/view_slice_off_gt.talmatests/fixtures/legacy/view/view_slice_off_max.talmatests/fixtures/legacy/view/view_slice_off_neg.talmatests/fixtures/legacy/view/view_slice_sum_gt.talmatests/fixtures/legacy/view/view_sum_gt.talmatests/fixtures/legacy/view/view_transmute.talmatests/fixtures/legacy/view/view_trap_alloc.talmatests/fixtures/legacy/view/view_unroll.talmatests/fixtures/loader-pair/positive.talmatests/fixtures/lookup-index/dup_empty_extern.talmatests/fixtures/lookup-index/dup_extern.talmatests/fixtures/lookup-index/empty_name_extern.talmatests/fixtures/lookup-index/lookup_positive.talmatests/fixtures/m2/args_api.talmatests/fixtures/m2/args_width/main.talmatests/fixtures/m2/err_main_sig/argc_i64.talmatests/fixtures/m2/err_main_sig/arity3.talmatests/fixtures/m2/err_main_sig/swapped.talmatests/fixtures/m2/valid_main_names.talmatests/fixtures/m2/valid_main_twoarg.talmatests/fixtures/m3/bytes_api.talmatests/fixtures/m3/path_api.talmatests/fixtures/m4/io_fdloop.talmatests/fixtures/m4/io_files.talmatests/fixtures/m4/io_perm.talmatests/fixtures/m4/io_streams.talmatests/fixtures/m4/io_write_modes.talmatests/fixtures/m4/sys_constants.talmatests/fixtures/m5/env_api.talmatests/fixtures/m6/stat_api.talmatests/fixtures/m6/stat_into_api.talmatests/fixtures/m6/stat_perm.talmatests/fixtures/m7/dir_api.talmatests/fixtures/m7/dir_err.talmatests/fixtures/m7/dir_fdloop.talmatests/fixtures/m7/dir_perm.talmatests/fixtures/m7/dir_raw_api.talmatests/fixtures/m7/dir_validate.talmatests/fixtures/m8/app/main.talmatests/fixtures/m8/fail_link.talmatests/fixtures/m8/order_app/main.talmatests/fixtures/modules/basic_root.talmatests/fixtures/modules/err_late_arity/main.talmatests/fixtures/modules/err_priv_data/a.talmatests/fixtures/modules/mod_after/r/main.talmatests/fixtures/modules/mod_bytes/main.talmatests/fixtures/modules/mod_chain/main.talmatests/fixtures/modules/mod_data/main.talmatests/fixtures/modules/mod_data/types.talmatests/fixtures/modules/mod_diamond/main.talmatests/fixtures/modules/mod_empty/main.talmatests/fixtures/modules/mod_enc/main.talmatests/fixtures/modules/mod_extconf/a.talmatests/fixtures/modules/mod_extconf/b.talmatests/fixtures/modules/mod_extdedup/a.talmatests/fixtures/modules/mod_extdedup/b.talmatests/fixtures/modules/mod_extprivate/a.talmatests/fixtures/modules/mod_gen/list.talmatests/fixtures/modules/mod_gen/main.talmatests/fixtures/modules/mod_prec_builtin/a.talmatests/fixtures/modules/mod_prec_builtin/main.talmatests/fixtures/modules/mod_prec_exit/a.talmatests/fixtures/modules/mod_prec_exit/main.talmatests/fixtures/modules/mod_prec_export/a.talmatests/fixtures/modules/mod_prec_export/main.talmatests/fixtures/modules/mod_prec_local/main.talmatests/fixtures/modules/mod_prec_type/a.talmatests/fixtures/modules/mod_prec_type/main.talmatests/fixtures/modules/mod_prio/r/main.talmatests/fixtures/modules/mod_redata/a.talmatests/fixtures/modules/mod_redata/main.talmatests/fixtures/modules/mod_reexport/main.talmatests/fixtures/modules/mod_search/r/main.talmatests/fixtures/modules/mod_shadow/main.talmatests/fixtures/modules/prec_single_builtin.talmatests/fixtures/modules/prec_single_exit.talmatests/fixtures/modules/root_export_main.talmatests/fixtures/modules/stdin_repr.talmatests/fixtures/ns-lookup-index/kind_precedence.talmatests/fixtures/ns-lookup-index/liba.talmatests/fixtures/ns-lookup-index/libb.talmatests/fixtures/ns-lookup-index/main.talmatests/fixtures/o1/os_boundary.talmatests/fixtures/o2/env_equiv.talmatests/fixtures/o2/env_matrix.talmatests/fixtures/o2/io_equiv.talmatests/fixtures/o2/io_fdloop.talmatests/fixtures/o2/io_matrix.talmatests/fixtures/o2/io_modes.talmatests/fixtures/o3/dir_equiv.talmatests/fixtures/o3/dir_fdloop.talmatests/fixtures/o3/dir_matrix.talmatests/fixtures/o3/dir_perm.talmatests/fixtures/o3/stat_alloc.talmatests/fixtures/o3/stat_equiv.talmatests/fixtures/o3/stat_matrix.talmatests/fixtures/o3/stat_perm.talmatests/fixtures/o4/fplat_args_bytes.talmatests/fixtures/o4/fplat_dir.talmatests/fixtures/o4/fplat_env.talmatests/fixtures/o4/fplat_equiv_fs.talmatests/fixtures/o4/fplat_equiv_ioenv.talmatests/fixtures/o4/fplat_io.talmatests/fixtures/o4/fplat_path.talmatests/fixtures/o4/fplat_stat.talmatests/fixtures/o4/use_fallible.talmatests/fixtures/o5/platform.talmatests/fixtures/o5/usermod/main.talmatests/fixtures/platform/os_abi_probe_linux-glibc-aarch64.talmatests/fixtures/platform/os_abi_probe_linux-glibc-x86_64.talmatests/fixtures/platform/platform.talmatests/fixtures/platform/tailcall.talmatests/fixtures/r2/cmp_bytes_props.talmatests/fixtures/r2/cmp_bytes_trap_neg_a.talmatests/fixtures/r2/cmp_bytes_trap_neg_b.talmatests/fixtures/r2/cmp_bytes_trap_null_a.talmatests/fixtures/r2/cmp_bytes_trap_null_b.talmatests/fixtures/r2/cmp_i64_props.talmatests/fixtures/r2/cmp_string_props.talmatests/fixtures/r2/malformed_cmp_props.talmatests/fixtures/r2/map_props.talmatests/fixtures/r2/set_props.talmatests/fixtures/r2/sort_props.talmatests/fixtures/r3/owned_alias_move.talmatests/fixtures/r3/owned_map_adt.talmatests/fixtures/r3/owned_map_keys.talmatests/fixtures/r3/owned_map_values.talmatests/fixtures/r3/owned_node_list.talmatests/fixtures/r3/owned_set_string.talmatests/fixtures/r3/owned_wrapper_adt.talmatests/fixtures/r3/raw_array_buffer.talmatests/fixtures/r3/transient_builder_probe.talmatests/fixtures/r4/error_variants.talmatests/fixtures/r4/fallible_args_bytes.talmatests/fixtures/r4/fallible_dir.talmatests/fixtures/r4/fallible_env.talmatests/fixtures/r4/fallible_io.talmatests/fixtures/r4/fallible_path.talmatests/fixtures/r4/fallible_stat.talmatests/fixtures/r4/map_channels.talmatests/fixtures/r4/no_partial_write.talmatests/fixtures/r4/option_result_accessors.talmatests/fixtures/r4/set_channels.talmatests/fixtures/r4/trap_buf_append_neg.talmatests/fixtures/r4/trap_buf_append_overflow.talmatests/fixtures/range-check/equal_bounds.talmatests/fixtures/range-check/fallback_eq.talmatests/fixtures/range-check/fallback_mismatch.talmatests/fixtures/range-check/fallback_negative.talmatests/fixtures/range-check/fallback_nested.talmatests/fixtures/range-check/fallback_nonliteral.talmatests/fixtures/range-check/fallback_predicates.talmatests/fixtures/range-check/fallback_reversed.talmatests/fixtures/range-check/positive.talmatests/fixtures/raw-scratch/ill_formed_utf8.talmatests/fixtures/raw-scratch/missing_default.talmatests/fixtures/raw-scratch/no_leaf.talmatests/fixtures/raw-scratch/positive.talmatests/fixtures/rc-scratch/positive.talmatests/fixtures/s1/copy_big.talmatests/fixtures/s1/copy_empty.talmatests/fixtures/s1/copy_neg.talmatests/fixtures/s1/copy_valid.talmatests/fixtures/s1/drop3.talmatests/fixtures/s1/flat_25.talmatests/fixtures/s1/g9_transmute.talmatests/fixtures/s1/idx_ok.talmatests/fixtures/s1/layout.talmatests/fixtures/s1/lit_bad_80.talmatests/fixtures/s1/lit_bad_overlong.talmatests/fixtures/s1/lit_bad_surrogate.talmatests/fixtures/s1/lit_bad_trunc.talmatests/fixtures/s1/lit_utf8.talmatests/fixtures/s1/oob_len.talmatests/fixtures/s1/oob_len5.talmatests/fixtures/s1/oob_neg1.talmatests/fixtures/s1/oob_neg100.talmatests/fixtures/s1/poison.talmatests/fixtures/s1/share_balanced.talmatests/fixtures/s1/share_fault.talmatests/fixtures/s1/w_field.talmatests/fixtures/s1/w_field_fault.talmatests/fixtures/s1/wc_field.talmatests/fixtures/s1/wc_field_nosupply.talmatests/fixtures/s4/w1_scalar.talmatests/fixtures/s4/w2_int.talmatests/fixtures/s4/w3_nontrap.talmatests/fixtures/s4/w3_trap_atgtcap.talmatests/fixtures/s4/w3_trap_atneg.talmatests/fixtures/s4/w3_trap_capneg.talmatests/fixtures/s4/w3_trap_intcap.talmatests/fixtures/s4/w3_trap_s_atgtcap.talmatests/fixtures/s4/w3_trap_s_atneg.talmatests/fixtures/s4/w3_trap_s_capneg.talmatests/fixtures/s4/w3_trap_scalarcap.talmatests/fixtures/s4/w4_bjq.talmatests/fixtures/s4/w6_both.talmatests/fixtures/s4/w6_format_only.talmatests/fixtures/s4/w6_int_only.talmatests/fixtures/s4/w8_conv.talmatests/fixtures/s4/w8_format_pure.talmatests/fixtures/tw3/ascii_byte_list.talmatests/fixtures/tw3/high_byte_data.talmatests/fixtures/tw3/tw3_alias_back.talmatests/fixtures/tw3/tw3_empty.talmatests/fixtures/tw3/tw3_external.talmatests/fixtures/tw3/tw3_fixture.talmatests/fixtures/tw3/tw3_shape_branch.talmatests/fixtures/tw3/tw3_shape_call.talmatests/fixtures/tw3/tw3_shape_lambda.talmatests/fixtures/tw3/tw3_shape_lambda_dead.talmatests/fixtures/tw3/tw3_shape_repeat.talmatests/fixtures/tw3/tw3_shape_temp.talmatests/fixtures/tw3/tw3_shape_tuple.talmatests/fixtures/tw3/tw3_strlit.talmatests/fixtures/tw3/tw3_trap_app.talmatests/fixtures/tw3/tw3_trap_expect.talmatests/fixtures/tw3/tw3_unique.talmatests/fixtures/tw3/tw3_writable.talmatests/fixtures/tw3/wildcard_probe.talmatests/fixtures/vector_fill/fallback_noncanonical_shape.talmatests/fixtures/vector_fill/fallback_nonlow_consumer.talmatests/fixtures/vector_fill/vec_c13_k300.talmatests/fixtures/vector_fill/vec_c37_k11.talmatests/fixtures/vector_fill/vec_c5_k7.talmatests/fixtures/views-bulk/bulk_positive.talmatests/fixtures/views-bulk/num_format_positive.talmatests/fixtures/views-bulk/num_parse_positive.talmatests/fixtures/views-bulk/num_parse_trap_positive.talmatests/fixtures/views-bulk/trap_find_byte_gt.talmatests/fixtures/views-bulk/trap_find_byte_gt_zero.talmatests/fixtures/views-bulk/trap_find_byte_neg.talmatests/fixtures/views-bulk/trap_find_n_neg.talmatests/fixtures/views-bulk/trap_find_n_overflow.talmatests/fixtures/views-bulk/trap_find_n_past.talmatests/fixtures/views-bulk/trap_find_off_gt.talmatests/fixtures/views-bulk/trap_find_off_max.talmatests/fixtures/views-bulk/trap_find_off_min.talmatests/fixtures/views-bulk/trap_find_off_neg.talmatests/fixtures/views-bulk/trap_num_format_capacity.talmatests/fixtures/views-bulk/trap_num_format_min_capacity.talmatests/fixtures/views-bulk/trap_num_format_neg_capacity.talmatests/fixtures/views-bulk/trap_num_format_pos_end.talmatests/fixtures/views-bulk/trap_num_format_pos_max.talmatests/fixtures/views-bulk/trap_num_format_pos_min.talmatests/fixtures/views-bulk/trap_num_format_pos_neg.talmatests/fixtures/views-bulk/trap_num_format_pos_past.talmatests/fixtures/views-bulk/trap_num_parse_n_neg.talmatests/fixtures/views-bulk/trap_num_parse_n_overflow.talmatests/fixtures/views-bulk/trap_num_parse_n_past.talmatests/fixtures/views-bulk/trap_num_parse_off_gt.talmatests/fixtures/views-bulk/trap_num_parse_off_min.talmatests/fixtures/views-bulk/trap_num_parse_off_neg.talmatests/fixtures/views-bulk/trap_num_ptrap_empty.talmatests/fixtures/views-bulk/trap_num_ptrap_invalid.talmatests/fixtures/views-bulk/trap_num_ptrap_min_overflow.talmatests/fixtures/views-bulk/trap_num_ptrap_overflow.talmatests/fixtures/views-bulk/trap_num_ptrap_plus.talmatests/fixtures/views-bulk/trap_num_ptrap_range.talmatests/fixtures/views-bulk/trap_num_ptrap_trailing.talmatests/fixtures/views-bulk/trap_view_continuation_start.talmatests/fixtures/views-bulk/trap_view_end_nonboundary.talmatests/fixtures/views-bulk/trap_view_invalid_utf8.talmatests/fixtures/views-bulk/trap_view_len_max.talmatests/fixtures/views-bulk/trap_view_len_neg.talmatests/fixtures/views-bulk/trap_view_len_past.talmatests/fixtures/views-bulk/trap_view_off_gt.talmatests/fixtures/views-bulk/trap_view_off_max.talmatests/fixtures/views-bulk/trap_view_off_min.talmatests/fixtures/views-bulk/trap_view_off_neg.talmatests/fixtures/views-bulk/trap_view_off_nonboundary.talmatests/fixtures/views-bulk/trap_view_overflow_pair.talmatests/fixtures/views-bulk/trap_view_truncated_tail.talmatests/fixtures/views-bulk/view_boundary_noalloc.talmatests/fixtures/views-bulk/view_boundary_positive.talmatests/fixtures/views-bulk/view_nested_deep.talmatests/fixtures/waist-bulk-slice/canary_guard_page.talmatests/fixtures/waist-bulk-slice/checked_compare.talmatests/fixtures/waist-bulk-slice/checked_copy.talmatests/fixtures/waist-bulk-slice/checked_scan.talmatests/fixtures/waist-bulk-slice/trap_compare_len.talmatests/fixtures/waist-bulk-slice/trap_copy_overlap.talmatests/fixtures/waist-bulk-slice/trap_scan_byte.talmatests/fixtures/waist-bulk-specialize/canary_boundary.talmatests/fixtures/waist-bulk-specialize/literal_fold.talmatests/fixtures/waist-bulk-specialize/ownership_copy.talmatests/fixtures/waist-bulk-specialize/positive_copy_compare.talmatests/fixtures/waist-bulk-specialize/shadow_adversarial.talmatests/fixtures/waist-bulk-specialize/trap_guard_page.talmatests/fixtures/waist-bulk-specialize/trap_neg_length.talmatests/fixtures/waist-bulk-specialize/trap_neg_offset.talmatests/fixtures/waist-bulk-specialize/trap_neg_runtime.talmatests/fixtures/waist-bulk-specialize/trap_oob_literal.talmatests/fixtures/waist-bulk-specialize/trap_oob_runtime.talmatests/fixtures/waist-bulk-specialize/trap_overlap.talmatests/fixtures/waist-bulk-specialize/trap_store_before_trap.talmatests/fixtures/waist-bulk-specialize/zbufmod.talmatests/fixtures/waist-bulk-specialize/zmod.talmatests/fixtures/waist-checked-range/iand_no_fire.talmatests/fixtures/waist-checked-range/iand_trap.talmatests/fixtures/waist-checked-range/nested_only.talmatests/fixtures/waist-checked-range/nested_only_trap_negative.talmatests/fixtures/waist-checked-range/nested_only_trap_upper.talmatests/fixtures/waist-checked-range/ordered_ops.talmatests/fixtures/waist-checked-range/store_order.talmatests/fixtures/waist-checked-range/store_positive.talmatests/fixtures/waist-checked-range/trap137.talmatests/fixtures/waist-checked-range/trap_negative.talmatests/fixtures/waist-checked-range/trap_three.talmatests/fixtures/waist-checked-range/trap_upper.talmatests/fixtures/waist-checked-range/zz_shape_mod.talmatests/fixtures/waist-field-hoist/canary_boundary.talmatests/fixtures/waist-field-hoist/changed_handle_rec.talmatests/fixtures/waist-field-hoist/external_shadow_rec.talmatests/fixtures/waist-field-hoist/identity_setter.talmatests/fixtures/waist-field-hoist/narrow_first.talmatests/fixtures/waist-field-hoist/narrow_trap.talmatests/fixtures/waist-field-hoist/shadow_handle.talmatests/fixtures/waist-field-hoist/shadow_setter.talmatests/fixtures/waist-field-hoist/store_before_trap.talmatests/fixtures/waist-field-hoist/trap_oob.talmatests/fixtures/waist-field-hoist/value_position.talmatests/fixtures/waist-field-hoist/zq_mod.talma"
+;@data B$$cmp_2floader$$mlAllowRLens "faaaa``PPPPKKOTWVOaPRVXXRVLPTYZ`Z`afYTBRTWWXYXY`SX^X^XSQZSOLOSNHDHOTULLNKHDHMPMNVMSSTTRQPLLOGORQPLUTOLOGSLLKMMLUVWYZ`WYZW]cbZ[aZX^ZZ[ZcdbXVUVWPY][a^WUUXUYVVY]P^XTRRPT[ZWZ][VX[_W[`Y^b^bY[`z{ZVQ]SUSQSU][ZROOYZZSSTSVVXZVUTRTUWXSSYTUUTZTXVTUUURUVVXUXSZYT]Y[[Z[[ZTWXTQZT[YHOUSTPQIHIHGJNMGHMIGGJHKLHINOXTUSSRSUSQRRSSUQQWZTWVYXTWTQTVVTXUUO]QQQKIJHIIHIJJHJJKIPIINQHJJLHLgfNNOTTUUMPSIIJPMNPOPQPWNSLLKMMLPWLSXUTZZX]]ZQXXPQPHJHJEGLFFJPQMHGHHJFNKGMHQIFJOMNNQOPQFGNKGNPOOJMLQOQVQOPKMPKMOebUTRU[Z`Y_ZW]XXYYYaee````a]b^^__]_d`[]`eb_YYZXYYYb`a^_X`^ZZ_`]c`bifcccddd`jZW^Z]kh]]`X_[[^_bc_[Z]]aW^U"
 ;@data B$$cmp_2fbounds$$irbBiIadd "iadd\0"
 ;@data B$$cmp_2fbounds$$irbBiIsub "isub\0"
 ;@data B$$cmp_2fbounds$$irbBiImul "imul\0"
@@ -65520,7 +65517,7 @@ block51:
     v180 = iadd v91, v179
     v181 = uload8.i64 v180
     v182 = iconst.i64 97
-    v183 = icmp eq v181, v182
+    v183 = icmp sge v181, v182
     v184 = sextend.i64 v183
     v185 = band v178, v184
     brif v185, block54, block55
@@ -65654,116 +65651,148 @@ block76:
 block77(v272: i64):
     jump block74(v272)
 block73:
-    v273 = iconst.i64 0
-    jump block74(v273)
-block74(v274: i64):
-    jump block68(v274)
-block68(v275: i64):
-    jump block59(v275)
-block59(v276: i64):
-    jump block53(v276)
-block53(v277: i64):
-    jump block47(v277)
-block47(v278: i64):
-    jump block41(v278)
-block41(v279: i64):
-    jump block35(v279)
-block35(v280: i64):
-    jump block32(v280)
-block32(v281: i64):
-    jump block29(v281)
-block28:
-    v282 = iconst.i64 0
-    jump block29(v282)
-block29(v283: i64):
-    v284 = iconst.i64 1
-    v285 = icmp ne v35, v284
-    v286 = sextend.i64 v285
-    brif v286, block78, block79
+    v273 = iconst.i64 101
+    v274 = icmp eq v92, v273
+    v275 = sextend.i64 v274
+    brif v275, block78, block79
 block78:
-    return_call fn11(v0, v1, v2, v3, v4, v5)
-block79:
-    v287 = symbol_value.i64 gv3
-    v288 = call fn12(v34, v287)
-    v289 = iconst.i64 1
-    v290 = icmp eq v288, v289
-    v291 = sextend.i64 v290
-    brif v291, block80, block81
-block80:
-    return_call fn13(v0, v1, v2, v3, v4, v5)
+    v276 = iconst.i64 4
+    v277 = icmp eq v43, v276
+    v278 = sextend.i64 v277
+    v279 = iconst.i64 1
+    v280 = iadd v91, v279
+    v281 = uload8.i64 v280
+    v282 = iconst.i64 120
+    v283 = icmp eq v281, v282
+    v284 = sextend.i64 v283
+    v285 = band v278, v284
+    brif v285, block81, block82
 block81:
-    v292 = symbol_value.i64 gv4
-    v293 = call fn12(v34, v292)
-    v294 = iconst.i64 1
-    v295 = icmp eq v293, v294
-    v296 = sextend.i64 v295
-    brif v296, block82, block83
+    v286 = iconst.i64 1
+    v287 = symbol_value.i64 gv2
+    v288 = iconst.i64 8
+    v289 = iadd v287, v288
+    store.i64 v286, v289
+    v290 = iconst.i64 0
+    jump block83(v290)
 block82:
-    return_call fn14(v0, v1, v2, v3, v4, v5)
-block83:
-    v297 = symbol_value.i64 gv5
-    v298 = call fn12(v34, v297)
-    v299 = iconst.i64 1
-    v300 = icmp eq v298, v299
-    v301 = sextend.i64 v300
-    brif v301, block84, block85
+    v291 = iconst.i64 0
+    jump block83(v291)
+block83(v292: i64):
+    jump block80(v292)
+block79:
+    v293 = iconst.i64 0
+    jump block80(v293)
+block80(v294: i64):
+    jump block74(v294)
+block74(v295: i64):
+    jump block68(v295)
+block68(v296: i64):
+    jump block59(v296)
+block59(v297: i64):
+    jump block53(v297)
+block53(v298: i64):
+    jump block47(v298)
+block47(v299: i64):
+    jump block41(v299)
+block41(v300: i64):
+    jump block35(v300)
+block35(v301: i64):
+    jump block32(v301)
+block32(v302: i64):
+    jump block29(v302)
+block28:
+    v303 = iconst.i64 0
+    jump block29(v303)
+block29(v304: i64):
+    v305 = iconst.i64 1
+    v306 = icmp ne v35, v305
+    v307 = sextend.i64 v306
+    brif v307, block84, block85
 block84:
-    return_call fn15(v0, v1, v2, v3, v4, v5)
+    return_call fn11(v0, v1, v2, v3, v4, v5)
 block85:
-    v302 = symbol_value.i64 gv6
-    v303 = call fn12(v34, v302)
-    v304 = iconst.i64 1
-    v305 = icmp eq v303, v304
-    v306 = sextend.i64 v305
-    brif v306, block86, block87
+    v308 = symbol_value.i64 gv3
+    v309 = call fn12(v34, v308)
+    v310 = iconst.i64 1
+    v311 = icmp eq v309, v310
+    v312 = sextend.i64 v311
+    brif v312, block86, block87
 block86:
-    return_call fn16(v0, v1, v2, v3, v4, v5)
+    return_call fn13(v0, v1, v2, v3, v4, v5)
 block87:
-    v307 = symbol_value.i64 gv7
-    v308 = call fn12(v34, v307)
-    v309 = iconst.i64 1
-    v310 = icmp eq v308, v309
-    v311 = sextend.i64 v310
-    brif v311, block88, block89
+    v313 = symbol_value.i64 gv4
+    v314 = call fn12(v34, v313)
+    v315 = iconst.i64 1
+    v316 = icmp eq v314, v315
+    v317 = sextend.i64 v316
+    brif v317, block88, block89
 block88:
-    return_call fn17(v0, v1, v2, v3, v4, v5)
+    return_call fn14(v0, v1, v2, v3, v4, v5)
 block89:
-    v312 = symbol_value.i64 gv8
-    v313 = call fn12(v34, v312)
-    v314 = iconst.i64 1
-    v315 = icmp eq v313, v314
-    v316 = sextend.i64 v315
-    brif v316, block90, block91
+    v318 = symbol_value.i64 gv5
+    v319 = call fn12(v34, v318)
+    v320 = iconst.i64 1
+    v321 = icmp eq v319, v320
+    v322 = sextend.i64 v321
+    brif v322, block90, block91
 block90:
-    return_call fn18(v0, v1, v2, v3, v4, v5)
+    return_call fn15(v0, v1, v2, v3, v4, v5)
 block91:
-    v317 = symbol_value.i64 gv9
-    v318 = call fn12(v34, v317)
-    v319 = iconst.i64 1
-    v320 = icmp eq v318, v319
-    v321 = sextend.i64 v320
-    brif v321, block92, block93
+    v323 = symbol_value.i64 gv6
+    v324 = call fn12(v34, v323)
+    v325 = iconst.i64 1
+    v326 = icmp eq v324, v325
+    v327 = sextend.i64 v326
+    brif v327, block92, block93
 block92:
-    return_call fn19(v0, v1, v2, v3, v4, v5)
+    return_call fn16(v0, v1, v2, v3, v4, v5)
 block93:
-    v322 = symbol_value.i64 gv10
-    v323 = call fn12(v34, v322)
-    v324 = iconst.i64 1
-    v325 = icmp eq v323, v324
-    v326 = sextend.i64 v325
-    brif v326, block94, block95
+    v328 = symbol_value.i64 gv7
+    v329 = call fn12(v34, v328)
+    v330 = iconst.i64 1
+    v331 = icmp eq v329, v330
+    v332 = sextend.i64 v331
+    brif v332, block94, block95
 block94:
-    return_call fn20(v0, v1, v2, v3, v4, v5)
+    return_call fn17(v0, v1, v2, v3, v4, v5)
 block95:
-    v327 = symbol_value.i64 gv11
-    v328 = call fn12(v34, v327)
-    v329 = iconst.i64 1
-    v330 = icmp eq v328, v329
-    v331 = sextend.i64 v330
-    brif v331, block96, block97
+    v333 = symbol_value.i64 gv8
+    v334 = call fn12(v34, v333)
+    v335 = iconst.i64 1
+    v336 = icmp eq v334, v335
+    v337 = sextend.i64 v336
+    brif v337, block96, block97
 block96:
-    return_call fn20(v0, v1, v2, v3, v4, v5)
+    return_call fn18(v0, v1, v2, v3, v4, v5)
 block97:
+    v338 = symbol_value.i64 gv9
+    v339 = call fn12(v34, v338)
+    v340 = iconst.i64 1
+    v341 = icmp eq v339, v340
+    v342 = sextend.i64 v341
+    brif v342, block98, block99
+block98:
+    return_call fn19(v0, v1, v2, v3, v4, v5)
+block99:
+    v343 = symbol_value.i64 gv10
+    v344 = call fn12(v34, v343)
+    v345 = iconst.i64 1
+    v346 = icmp eq v344, v345
+    v347 = sextend.i64 v346
+    brif v347, block100, block101
+block100:
+    return_call fn20(v0, v1, v2, v3, v4, v5)
+block101:
+    v348 = symbol_value.i64 gv11
+    v349 = call fn12(v34, v348)
+    v350 = iconst.i64 1
+    v351 = icmp eq v349, v350
+    v352 = sextend.i64 v351
+    brif v352, block102, block103
+block102:
+    return_call fn20(v0, v1, v2, v3, v4, v5)
+block103:
     return_call fn11(v0, v1, v2, v3, v4, v5)
 block12:
     return v2
@@ -67877,7 +67906,7 @@ block0(v0: i64, v1: i64):
     v2 = symbol_value.i64 gv0
     v3 = symbol_value.i64 gv1
     v4 = iconst.i64 0
-    v5 = iconst.i64 638
+    v5 = iconst.i64 577
     v6 = iconst.i64 0
     return_call fn0(v0, v1, v2, v3, v4, v5, v6)
 }
@@ -68323,70 +68352,6 @@ block2:
     return_call fn1(v0, v6, v1, v9)
 }
 
-function %D$$cmp_2floader$$mlLastSlashGo(i64, i64, i64, i64) -> i64 tail {
-    sig0 = (i64, i64, i64, i64) -> i64 tail
-    fn0 = %D$$cmp_2floader$$mlLastSlashGo sig0
-block0(v0: i64, v1: i64, v2: i64, v3: i64):
-    jump block1(v0, v1, v2, v3)
-block1(v4: i64, v5: i64, v6: i64, v7: i64):
-    v8 = icmp eq v6, v5
-    v9 = sextend.i64 v8
-    brif v9, block2, block3
-block2:
-    return v7
-block3:
-    v10 = iconst.i64 1
-    v11 = iadd v6, v10
-    v12 = iadd v4, v6
-    v13 = load.i8 v12
-    v14 = sextend.i64 v13
-    v15 = iconst.i64 47
-    v16 = icmp eq v14, v15
-    v17 = sextend.i64 v16
-    v18 = select v17, v6, v7
-    jump block1(v4, v5, v11, v18)
-}
-
-function %D$$cmp_2floader$$mlBaseNameP(i64, i64) -> i64 tail {
-    sig0 = (i64, i64, i64, i64) -> i64 tail
-    fn0 = %D$$cmp_2floader$$mlLastSlashGo sig0
-block0(v0: i64, v1: i64):
-    v2 = iconst.i64 0
-    v3 = iconst.i64 -1
-    v4 = call fn0(v0, v1, v2, v3)
-    v5 = iconst.i64 0
-    v6 = icmp slt v4, v5
-    v7 = sextend.i64 v6
-    brif v7, block1, block2
-block1:
-    return v0
-block2:
-    v8 = iconst.i64 1
-    v9 = iadd v4, v8
-    v10 = iadd v0, v9
-    return v10
-}
-
-function %D$$cmp_2floader$$mlBaseNameL(i64, i64) -> i64 tail {
-    sig0 = (i64, i64, i64, i64) -> i64 tail
-    fn0 = %D$$cmp_2floader$$mlLastSlashGo sig0
-block0(v0: i64, v1: i64):
-    v2 = iconst.i64 0
-    v3 = iconst.i64 -1
-    v4 = call fn0(v0, v1, v2, v3)
-    v5 = iconst.i64 0
-    v6 = icmp slt v4, v5
-    v7 = sextend.i64 v6
-    brif v7, block1, block2
-block1:
-    return v1
-block2:
-    v8 = iconst.i64 1
-    v9 = iadd v4, v8
-    v10 = isub v1, v9
-    return v10
-}
-
 function %D$$cmp_2floader$$mlFindBytes(i64, i64, i64, i64, i64) -> i64 tail {
     sig0 = (i64, i64, i64) -> i32 system_v
     fn0 = %memcmp sig0
@@ -68404,18 +68369,31 @@ block2:
     return v13
 block3:
     v14 = iadd v5, v9
-    v15 = call fn0(v14, v7, v8)
+    v15 = load.i8 v14
     v16 = sextend.i64 v15
-    v17 = iconst.i64 0
-    v18 = icmp eq v16, v17
-    v19 = sextend.i64 v18
-    brif v19, block4, block5
+    v17 = load.i8 v7
+    v18 = sextend.i64 v17
+    v19 = icmp eq v16, v18
+    v20 = sextend.i64 v19
+    brif v20, block4, block5
 block4:
+    v21 = iadd v5, v9
+    v22 = call fn0(v21, v7, v8)
+    v23 = sextend.i64 v22
+    v24 = iconst.i64 0
+    v25 = icmp eq v23, v24
+    v26 = sextend.i64 v25
+    brif v26, block6, block7
+block6:
     return v9
+block7:
+    v27 = iconst.i64 1
+    v28 = iadd v9, v27
+    jump block1(v5, v6, v7, v8, v28)
 block5:
-    v20 = iconst.i64 1
-    v21 = iadd v9, v20
-    jump block1(v5, v6, v7, v8, v21)
+    v29 = iconst.i64 1
+    v30 = iadd v9, v29
+    jump block1(v5, v6, v7, v8, v30)
 }
 
 function %D$$cmp_2floader$$mlEndsWithBytes(i64, i64, i64, i64) -> i64 tail {
@@ -68495,15 +68473,10 @@ block6:
 function %D$$cmp_2floader$$mlRootKeyP(i64, i64) -> i64 tail {
     gv0 = symbol colocated %B$$cmp_2fbytes$$mlPathCompilerSrc
     gv1 = symbol colocated %B$$cmp_2fbytes$$mlRootCompilerKey
-    gv2 = symbol colocated %B$$cmp_2fbytes$$mlRootMod10Key
-    gv3 = symbol colocated %B$$cmp_2fbytes$$mlRootMod20Key
-    gv4 = symbol colocated %B$$cmp_2fbytes$$mlRootMod40Key
     sig0 = (i64, i64, i64, i64) -> i64 tail
     fn0 = %D$$cmp_2floader$$mlEndsWithBytes sig0
     sig1 = (i64, i64) -> i64 tail
     fn1 = %D$$cmp_2floader$$mlRootRepoIndex sig1
-    sig2 = (i64, i64) -> i64 tail
-    fn2 = %D$$cmp_2floader$$mlBaseNameP sig2
 block0(v0: i64, v1: i64):
     v2 = symbol_value.i64 gv0
     v3 = iconst.i64 18
@@ -68516,62 +68489,24 @@ block1:
     v8 = symbol_value.i64 gv1
     return v8
 block2:
-    v9 = symbol_value.i64 gv2
-    v10 = iconst.i64 17
-    v11 = call fn0(v0, v1, v9, v10)
-    v12 = iconst.i64 1
-    v13 = icmp eq v11, v12
-    v14 = sextend.i64 v13
-    brif v14, block3, block4
+    v9 = call fn1(v0, v1)
+    v10 = iconst.i64 -1
+    v11 = icmp ne v9, v10
+    v12 = sextend.i64 v11
+    brif v12, block3, block4
 block3:
-    v15 = symbol_value.i64 gv2
-    return v15
+    v13 = iadd v0, v9
+    return v13
 block4:
-    v16 = symbol_value.i64 gv3
-    v17 = iconst.i64 17
-    v18 = call fn0(v0, v1, v16, v17)
-    v19 = iconst.i64 1
-    v20 = icmp eq v18, v19
-    v21 = sextend.i64 v20
-    brif v21, block5, block6
-block5:
-    v22 = symbol_value.i64 gv3
-    return v22
-block6:
-    v23 = symbol_value.i64 gv4
-    v24 = iconst.i64 17
-    v25 = call fn0(v0, v1, v23, v24)
-    v26 = iconst.i64 1
-    v27 = icmp eq v25, v26
-    v28 = sextend.i64 v27
-    brif v28, block7, block8
-block7:
-    v29 = symbol_value.i64 gv4
-    return v29
-block8:
-    v30 = call fn1(v0, v1)
-    v31 = iconst.i64 -1
-    v32 = icmp ne v30, v31
-    v33 = sextend.i64 v32
-    brif v33, block9, block10
-block9:
-    v34 = iadd v0, v30
-    return v34
-block10:
-    return_call fn2(v0, v1)
+    return v0
 }
 
 function %D$$cmp_2floader$$mlRootKeyL(i64, i64) -> i64 tail {
     gv0 = symbol colocated %B$$cmp_2fbytes$$mlPathCompilerSrc
-    gv1 = symbol colocated %B$$cmp_2fbytes$$mlRootMod10Key
-    gv2 = symbol colocated %B$$cmp_2fbytes$$mlRootMod20Key
-    gv3 = symbol colocated %B$$cmp_2fbytes$$mlRootMod40Key
     sig0 = (i64, i64, i64, i64) -> i64 tail
     fn0 = %D$$cmp_2floader$$mlEndsWithBytes sig0
     sig1 = (i64, i64) -> i64 tail
     fn1 = %D$$cmp_2floader$$mlRootRepoIndex sig1
-    sig2 = (i64, i64) -> i64 tail
-    fn2 = %D$$cmp_2floader$$mlBaseNameL sig2
 block0(v0: i64, v1: i64):
     v2 = symbol_value.i64 gv0
     v3 = iconst.i64 18
@@ -68584,49 +68519,16 @@ block1:
     v8 = iconst.i64 26
     return v8
 block2:
-    v9 = symbol_value.i64 gv1
-    v10 = iconst.i64 17
-    v11 = call fn0(v0, v1, v9, v10)
-    v12 = iconst.i64 1
-    v13 = icmp eq v11, v12
-    v14 = sextend.i64 v13
-    brif v14, block3, block4
+    v9 = call fn1(v0, v1)
+    v10 = iconst.i64 -1
+    v11 = icmp ne v9, v10
+    v12 = sextend.i64 v11
+    brif v12, block3, block4
 block3:
-    v15 = iconst.i64 17
-    return v15
+    v13 = isub v1, v9
+    return v13
 block4:
-    v16 = symbol_value.i64 gv2
-    v17 = iconst.i64 17
-    v18 = call fn0(v0, v1, v16, v17)
-    v19 = iconst.i64 1
-    v20 = icmp eq v18, v19
-    v21 = sextend.i64 v20
-    brif v21, block5, block6
-block5:
-    v22 = iconst.i64 17
-    return v22
-block6:
-    v23 = symbol_value.i64 gv3
-    v24 = iconst.i64 17
-    v25 = call fn0(v0, v1, v23, v24)
-    v26 = iconst.i64 1
-    v27 = icmp eq v25, v26
-    v28 = sextend.i64 v27
-    brif v28, block7, block8
-block7:
-    v29 = iconst.i64 17
-    return v29
-block8:
-    v30 = call fn1(v0, v1)
-    v31 = iconst.i64 -1
-    v32 = icmp ne v30, v31
-    v33 = sextend.i64 v32
-    brif v33, block9, block10
-block9:
-    v34 = isub v1, v30
-    return v34
-block10:
-    return_call fn2(v0, v1)
+    return v1
 }
 
 function %D$$cmp_2floader$$mlModKeyP(i64) -> i64 tail {
@@ -69023,6 +68925,567 @@ block5:
     v23 = iconst.i64 1
     v24 = iadd v6, v23
     jump block1(v5, v24, v7, v8, v9)
+}
+
+function %D$$cmp_2floader$$mlRawRegAlloc(i64) -> i64 tail {
+    gv0 = symbol colocated %B$$cmp_2floader$$mlTrustState
+    sig0 = (i64) -> i64 system_v
+    fn0 = %malloc sig0
+block0(v0: i64):
+    v1 = symbol_value.i64 gv0
+    v2 = iconst.i64 16
+    v3 = iadd v1, v2
+    v4 = load.i64 v3
+    v5 = iconst.i64 16
+    v6 = call fn0(v5)
+    store.i64 v0, v6
+    store.i64 v4, v6+8
+    v7 = symbol_value.i64 gv0
+    v8 = iconst.i64 16
+    v9 = iadd v7, v8
+    store.i64 v6, v9
+    v10 = iconst.i64 0
+    return v0
+}
+
+function %D$$cmp_2floader$$mlRawRegFree(i64) -> i64 tail {
+    sig0 = (i64) -> i64 system_v
+    fn0 = %free sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlRawRegFree sig1
+block0(v0: i64):
+    jump block1(v0)
+block1(v1: i64):
+    v2 = iconst.i64 0
+    v3 = icmp eq v1, v2
+    v4 = sextend.i64 v3
+    brif v4, block2, block3
+block2:
+    v5 = iconst.i64 0
+    return v5
+block3:
+    v6 = load.i64 v1
+    v7 = load.i64 v1+8
+    v8 = call fn0(v6)
+    v9 = call fn0(v1)
+    jump block1(v7)
+}
+
+function %D$$cmp_2floader$$mlShapeNode(i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlRawRegAlloc sig0
+    sig1 = (i64) -> i64 system_v
+    fn1 = %malloc sig1
+block0(v0: i64, v1: i64):
+    v2 = iconst.i64 0
+    v3 = icmp eq v0, v2
+    v4 = sextend.i64 v3
+    v5 = iconst.i64 0
+    v6 = icmp eq v1, v5
+    v7 = sextend.i64 v6
+    v8 = band v4, v7
+    brif v8, block1, block2
+block1:
+    v9 = iconst.i64 0
+    return v9
+block2:
+    v10 = iconst.i64 16
+    v11 = call fn1(v10)
+    store.i64 v0, v11
+    store.i64 v1, v11+8
+    return_call fn0(v11)
+}
+
+function %D$$cmp_2floader$$mlShapeField(i64, i64) -> i64 tail {
+    sig0 = (i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlShapeField sig0
+block0(v0: i64, v1: i64):
+    jump block1(v0, v1)
+block1(v2: i64, v3: i64):
+    v4 = iconst.i64 0
+    v5 = icmp slt v3, v4
+    v6 = sextend.i64 v5
+    brif v6, block2, block3
+block2:
+    v7 = iconst.i64 0
+    return v7
+block3:
+    v8 = iconst.i64 2
+    v9 = icmp slt v2, v8
+    v10 = sextend.i64 v9
+    brif v10, block4, block5
+block4:
+    v11 = iconst.i64 0
+    return v11
+block5:
+    v12 = iconst.i64 0
+    v13 = icmp eq v3, v12
+    v14 = sextend.i64 v13
+    brif v14, block6, block7
+block6:
+    v15 = load.i64 v2
+    return v15
+block7:
+    v16 = load.i64 v2+8
+    v17 = iconst.i64 0
+    v18 = icmp eq v16, v17
+    v19 = sextend.i64 v18
+    brif v19, block8, block9
+block8:
+    v20 = iconst.i64 0
+    return v20
+block9:
+    v21 = iconst.i64 1
+    v22 = isub v3, v21
+    jump block1(v16, v22)
+}
+
+function %D$$cmp_2floader$$mlShapeMergeNodes(i64, i64) -> i64 tail {
+    sig0 = (i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlShapeNode sig0
+    sig1 = (i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlShapeMerge sig1
+    sig2 = (i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2floader$$mlShapeMergeNodes sig2
+block0(v0: i64, v1: i64):
+    v2 = iconst.i64 0
+    v3 = icmp eq v0, v2
+    v4 = sextend.i64 v3
+    brif v4, block1, block2
+block1:
+    return v1
+block2:
+    v5 = iconst.i64 0
+    v6 = icmp eq v1, v5
+    v7 = sextend.i64 v6
+    brif v7, block3, block4
+block3:
+    return v0
+block4:
+    v8 = icmp eq v0, v1
+    v9 = sextend.i64 v8
+    brif v9, block5, block6
+block5:
+    return v0
+block6:
+    v10 = load.i64 v0
+    v11 = load.i64 v0+8
+    v12 = load.i64 v1
+    v13 = load.i64 v1+8
+    v14 = call fn1(v10, v12)
+    v15 = call fn2(v11, v13)
+    return_call fn0(v14, v15)
+}
+
+function %D$$cmp_2floader$$mlShapeMerge(i64, i64) -> i64 tail {
+    sig0 = (i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlShapeMergeNodes sig0
+block0(v0: i64, v1: i64):
+    v2 = iconst.i64 0
+    v3 = icmp eq v0, v2
+    v4 = sextend.i64 v3
+    brif v4, block1, block2
+block1:
+    return v1
+block2:
+    v5 = iconst.i64 0
+    v6 = icmp eq v1, v5
+    v7 = sextend.i64 v6
+    brif v7, block3, block4
+block3:
+    return v0
+block4:
+    v8 = icmp eq v0, v1
+    v9 = sextend.i64 v8
+    brif v9, block5, block6
+block5:
+    return v0
+block6:
+    v10 = iconst.i64 1
+    v11 = icmp eq v0, v10
+    v12 = sextend.i64 v11
+    brif v12, block7, block8
+block7:
+    v13 = iconst.i64 1
+    v14 = icmp eq v1, v13
+    v15 = sextend.i64 v14
+    brif v15, block9, block10
+block9:
+    v16 = iconst.i64 1
+    return v16
+block10:
+    return v1
+block8:
+    v17 = iconst.i64 1
+    v18 = icmp eq v1, v17
+    v19 = sextend.i64 v18
+    brif v19, block11, block12
+block11:
+    return v0
+block12:
+    return_call fn0(v0, v1)
+}
+
+function %D$$cmp_2floader$$mlDataFormTypeMatches(i64, i64, i64) -> i64 tail {
+    gv0 = symbol colocated %B$$cmp_2fbytes$$kwData
+    sig0 = (i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fnames$$isFormNamed sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %v$$cmp_2ftypes$$SListCount sig1
+    sig2 = (i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fnames$$formItem sig2
+    sig3 = (i64) -> i64 tail
+    fn3 = %D$$cmp_2ftypes$$sTag sig3
+    sig4 = (i64, i64, i64, i64) -> i64 tail
+    fn4 = %D$$cmp_2fbase$$sliceEq sig4
+    sig5 = (i64) -> i64 tail
+    fn5 = %v$$cmp_2ftypes$$SIdentPtr sig5
+    sig6 = (i64) -> i64 tail
+    fn6 = %v$$cmp_2ftypes$$SIdentLen sig6
+    sig7 = (i64) -> i64 tail
+    fn7 = %v$$cmp_2ftypes$$SListItems sig7
+block0(v0: i64, v1: i64, v2: i64):
+    v3 = symbol_value.i64 gv0
+    v4 = call fn0(v0, v3)
+    v5 = iconst.i64 1
+    v6 = icmp eq v4, v5
+    v7 = sextend.i64 v6
+    brif v7, block1, block2
+block1:
+    v8 = call fn1(v0)
+    v9 = iconst.i64 1
+    v10 = icmp sgt v8, v9
+    v11 = sextend.i64 v10
+    brif v11, block3, block4
+block3:
+    v12 = iconst.i64 1
+    v13 = call fn2(v0, v12)
+    v14 = call fn3(v13)
+    v15 = iconst.i64 1
+    v16 = icmp eq v14, v15
+    v17 = sextend.i64 v16
+    brif v17, block5, block6
+block5:
+    v18 = call fn5(v13)
+    v19 = call fn6(v13)
+    v20 = call fn4(v1, v2, v18, v19)
+    brif v20, block7, block8
+block7:
+    v21 = iconst.i64 1
+    return v21
+block8:
+    v22 = iconst.i64 0
+    return v22
+block6:
+    v23 = call fn3(v13)
+    v24 = iconst.i64 4
+    v25 = icmp eq v23, v24
+    v26 = sextend.i64 v25
+    v27 = call fn1(v13)
+    v28 = iconst.i64 0
+    v29 = icmp sgt v27, v28
+    v30 = sextend.i64 v29
+    v31 = band v26, v30
+    brif v31, block9, block10
+block9:
+    v32 = call fn7(v13)
+    v33 = load.i64 v32
+    v34 = call fn3(v33)
+    v35 = iconst.i64 1
+    v36 = icmp eq v34, v35
+    v37 = sextend.i64 v36
+    brif v37, block11, block12
+block11:
+    v38 = call fn5(v33)
+    v39 = call fn6(v33)
+    v40 = call fn4(v1, v2, v38, v39)
+    brif v40, block13, block14
+block13:
+    v41 = iconst.i64 1
+    return v41
+block14:
+    v42 = iconst.i64 0
+    return v42
+block12:
+    v43 = iconst.i64 0
+    return v43
+block10:
+    v44 = iconst.i64 0
+    return v44
+block4:
+    v45 = iconst.i64 0
+    return v45
+block2:
+    v46 = iconst.i64 0
+    return v46
+}
+
+function %D$$cmp_2floader$$mlVariantFieldInVariant(i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 tail
+    fn0 = %D$$cmp_2ftypes$$sTag sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %v$$cmp_2ftypes$$SListCount sig1
+    sig2 = (i64) -> i64 tail
+    fn2 = %v$$cmp_2ftypes$$SListItems sig2
+    sig3 = (i64, i64, i64, i64) -> i64 tail
+    fn3 = %D$$cmp_2fbase$$sliceEq sig3
+    sig4 = (i64) -> i64 tail
+    fn4 = %v$$cmp_2ftypes$$SIdentPtr sig4
+    sig5 = (i64) -> i64 tail
+    fn5 = %v$$cmp_2ftypes$$SIdentLen sig5
+    sig6 = (i64, i64) -> i64 tail
+    fn6 = %D$$cmp_2fnames$$formItem sig6
+    sig7 = (i64) -> i64 tail
+    fn7 = %D$$cmp_2floader$$mlTypeHasPtr sig7
+block0(v0: i64, v1: i64, v2: i64, v3: i64):
+    v4 = call fn0(v0)
+    v5 = iconst.i64 4
+    v6 = icmp eq v4, v5
+    v7 = sextend.i64 v6
+    v8 = call fn1(v0)
+    v9 = icmp sgt v8, v3
+    v10 = sextend.i64 v9
+    v11 = band v7, v10
+    brif v11, block1, block2
+block1:
+    v12 = call fn2(v0)
+    v13 = load.i64 v12
+    v14 = call fn0(v13)
+    v15 = iconst.i64 1
+    v16 = icmp eq v14, v15
+    v17 = sextend.i64 v16
+    v18 = call fn4(v13)
+    v19 = call fn5(v13)
+    v20 = call fn3(v1, v2, v18, v19)
+    v21 = band v17, v20
+    brif v21, block3, block4
+block3:
+    v22 = call fn6(v0, v3)
+    v23 = call fn0(v22)
+    v24 = iconst.i64 4
+    v25 = icmp eq v23, v24
+    v26 = sextend.i64 v25
+    v27 = call fn1(v22)
+    v28 = iconst.i64 2
+    v29 = icmp eq v27, v28
+    v30 = sextend.i64 v29
+    v31 = band v26, v30
+    brif v31, block5, block6
+block5:
+    v32 = call fn2(v22)
+    v33 = iconst.i64 8
+    v34 = iadd v32, v33
+    v35 = load.i64 v34
+    return_call fn7(v35)
+block6:
+    v36 = iconst.i64 0
+    return v36
+block4:
+    v37 = iconst.i64 0
+    return v37
+block2:
+    v38 = iconst.i64 0
+    return v38
+}
+
+function %D$$cmp_2floader$$mlVariantFieldGo(i64, i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlVariantFieldInVariant sig0
+    sig1 = (i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fnames$$formItem sig1
+    sig2 = (i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2floader$$mlVariantFieldGo sig2
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64):
+    jump block1(v0, v1, v2, v3, v4, v5)
+block1(v6: i64, v7: i64, v8: i64, v9: i64, v10: i64, v11: i64):
+    v12 = icmp eq v7, v8
+    v13 = sextend.i64 v12
+    brif v13, block2, block3
+block2:
+    v14 = iconst.i64 0
+    return v14
+block3:
+    v15 = call fn1(v6, v7)
+    v16 = call fn0(v15, v9, v10, v11)
+    v17 = iconst.i64 1
+    v18 = icmp eq v16, v17
+    v19 = sextend.i64 v18
+    brif v19, block4, block5
+block4:
+    v20 = iconst.i64 1
+    return v20
+block5:
+    v21 = iconst.i64 1
+    v22 = iadd v7, v21
+    jump block1(v6, v22, v8, v9, v10, v11)
+}
+
+function %D$$cmp_2floader$$mlFindVariantFieldForms(i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlDataFormTypeMatches sig0
+    sig1 = (i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlVariantFieldGo sig1
+    sig2 = (i64) -> i64 tail
+    fn2 = %v$$cmp_2ftypes$$SListCount sig2
+    sig3 = (i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn3 = %D$$cmp_2floader$$mlFindVariantFieldForms sig3
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64):
+    jump block1(v0, v1, v2, v3, v4, v5, v6, v7)
+block1(v8: i64, v9: i64, v10: i64, v11: i64, v12: i64, v13: i64, v14: i64, v15: i64):
+    v16 = icmp eq v9, v10
+    v17 = sextend.i64 v16
+    brif v17, block2, block3
+block2:
+    v18 = iconst.i64 0
+    return v18
+block3:
+    v19 = iconst.i64 16
+    v20 = iadd v8, v19
+    v21 = load.i64 v20
+    v22 = iconst.i64 8
+    v23 = imul v9, v22
+    v24 = iadd v21, v23
+    v25 = load.i64 v24
+    v26 = call fn0(v25, v11, v12)
+    v27 = iconst.i64 1
+    v28 = icmp eq v26, v27
+    v29 = sextend.i64 v28
+    brif v29, block4, block5
+block4:
+    v30 = iconst.i64 2
+    v31 = call fn2(v25)
+    v32 = call fn1(v25, v30, v31, v13, v14, v15)
+    v33 = iconst.i64 1
+    v34 = icmp eq v32, v33
+    v35 = sextend.i64 v34
+    brif v35, block6, block7
+block6:
+    v36 = iconst.i64 1
+    return v36
+block7:
+    v37 = iconst.i64 1
+    v38 = iadd v9, v37
+    jump block1(v8, v38, v10, v11, v12, v13, v14, v15)
+block5:
+    v39 = iconst.i64 1
+    v40 = iadd v9, v39
+    jump block1(v8, v40, v10, v11, v12, v13, v14, v15)
+}
+
+function %D$$cmp_2floader$$mlVariantFieldShape(i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlNsFindValue sig0
+    sig1 = (i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlFindVariantFieldForms sig1
+block0(v0: i64, v1: i64, v2: i64, v3: i64):
+    v4 = iconst.i64 0
+    v5 = icmp eq v0, v4
+    v6 = sextend.i64 v5
+    brif v6, block1, block2
+block1:
+    v7 = iconst.i64 0
+    return v7
+block2:
+    v8 = call fn0(v0, v1, v2)
+    v9 = iconst.i64 0
+    v10 = icmp eq v8, v9
+    v11 = sextend.i64 v10
+    brif v11, block3, block4
+block3:
+    v12 = iconst.i64 0
+    return v12
+block4:
+    v13 = iconst.i64 48
+    v14 = iadd v8, v13
+    v15 = load.i64 v14
+    v16 = iconst.i64 3
+    v17 = icmp eq v15, v16
+    v18 = sextend.i64 v17
+    brif v18, block5, block6
+block5:
+    v19 = iconst.i64 72
+    v20 = iadd v8, v19
+    v21 = load.i64 v20
+    v22 = iconst.i64 0
+    v23 = icmp eq v21, v22
+    v24 = sextend.i64 v23
+    brif v24, block7, block8
+block7:
+    v25 = iconst.i64 0
+    return v25
+block8:
+    v26 = iconst.i64 32
+    v27 = iadd v21, v26
+    v28 = load.i64 v27
+    v29 = iconst.i64 0
+    v30 = load.i64 v28
+    v31 = iconst.i64 32
+    v32 = iadd v8, v31
+    v33 = load.i64 v32
+    v34 = iconst.i64 40
+    v35 = iadd v8, v34
+    v36 = load.i64 v35
+    return_call fn1(v28, v29, v30, v33, v36, v1, v2, v3)
+block6:
+    v37 = iconst.i64 0
+    return v37
+}
+
+function %D$$cmp_2floader$$mlEnvFind(i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fbase$$sliceEq sig0
+    sig1 = (i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlEnvFind sig1
+block0(v0: i64, v1: i64, v2: i64):
+    jump block1(v0, v1, v2)
+block1(v3: i64, v4: i64, v5: i64):
+    v6 = iconst.i64 0
+    v7 = icmp eq v3, v6
+    v8 = sextend.i64 v7
+    brif v8, block2, block3
+block2:
+    v9 = iconst.i64 0
+    return v9
+block3:
+    v10 = load.i64 v3+8
+    v11 = load.i64 v3+16
+    v12 = call fn0(v4, v5, v10, v11)
+    brif v12, block4, block5
+block4:
+    v13 = load.i64 v3+24
+    return v13
+block5:
+    v14 = load.i64 v3
+    jump block1(v14, v4, v5)
+}
+
+function %D$$cmp_2floader$$mlEnvBind(i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlEnvFind sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlRawRegAlloc sig1
+    sig2 = (i64) -> i64 system_v
+    fn2 = %malloc sig2
+block0(v0: i64, v1: i64, v2: i64, v3: i64):
+    v4 = iconst.i64 0
+    v5 = icmp eq v3, v4
+    v6 = sextend.i64 v5
+    v7 = call fn0(v0, v1, v2)
+    v8 = iconst.i64 0
+    v9 = icmp eq v7, v8
+    v10 = sextend.i64 v9
+    v11 = band v6, v10
+    brif v11, block1, block2
+block1:
+    return v0
+block2:
+    v12 = iconst.i64 32
+    v13 = call fn2(v12)
+    store.i64 v0, v13
+    store.i64 v1, v13+8
+    store.i64 v2, v13+16
+    store.i64 v3, v13+24
+    return_call fn1(v13)
 }
 
 function %D$$cmp_2floader$$mlRawHeadKind(i64, i64) -> i64 tail {
@@ -69723,46 +70186,6 @@ block18:
     return v42
 }
 
-function %D$$cmp_2floader$$mlPtrEnvHas(i64, i64, i64) -> i64 tail {
-    sig0 = (i64, i64, i64, i64) -> i64 tail
-    fn0 = %D$$cmp_2fbase$$sliceEq sig0
-    sig1 = (i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2floader$$mlPtrEnvHas sig1
-block0(v0: i64, v1: i64, v2: i64):
-    jump block1(v0, v1, v2)
-block1(v3: i64, v4: i64, v5: i64):
-    v6 = iconst.i64 0
-    v7 = icmp eq v3, v6
-    v8 = sextend.i64 v7
-    brif v8, block2, block3
-block2:
-    v9 = iconst.i64 0
-    return v9
-block3:
-    v10 = load.i64 v3+8
-    v11 = load.i64 v3+16
-    v12 = call fn0(v4, v5, v10, v11)
-    brif v12, block4, block5
-block4:
-    v13 = iconst.i64 1
-    return v13
-block5:
-    v14 = load.i64 v3
-    jump block1(v14, v4, v5)
-}
-
-function %D$$cmp_2floader$$mlPtrEnvAdd(i64, i64, i64) -> i64 tail {
-    sig0 = (i64) -> i64 system_v
-    fn0 = %malloc sig0
-block0(v0: i64, v1: i64, v2: i64):
-    v3 = iconst.i64 24
-    v4 = call fn0(v3)
-    store.i64 v0, v4
-    store.i64 v1, v4+8
-    store.i64 v2, v4+16
-    return v4
-}
-
 function %D$$cmp_2floader$$mlRawWalkTail(i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
     sig0 = (i64, i64, i64, i64, i64) -> i64 tail
     fn0 = %D$$cmp_2floader$$mlRawWalkExpr sig0
@@ -69815,8 +70238,8 @@ block3:
     v25 = iadd v13, v24
     v26 = load.i64 v25
     v27 = call fn0(v10, v11, v12, v26, v16)
-    v28 = iconst.i64 1
-    v29 = icmp eq v27, v28
+    v28 = iconst.i64 0
+    v29 = icmp ne v27, v28
     v30 = sextend.i64 v29
     brif v30, block4, block5
 block4:
@@ -69829,6 +70252,126 @@ block5:
     v34 = iconst.i64 1
     v35 = iadd v14, v34
     jump block1(v10, v11, v12, v13, v35, v15, v16, v17, v18, v19)
+}
+
+function %D$$cmp_2floader$$mlRawWalkTupleArgs(i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlRawWalkExpr sig0
+    sig1 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlRawWalkTupleArgs sig1
+    sig2 = (i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2floader$$mlShapeNode sig2
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64):
+    v7 = icmp eq v4, v5
+    v8 = sextend.i64 v7
+    brif v8, block1, block2
+block1:
+    v9 = iconst.i64 0
+    return v9
+block2:
+    v10 = iconst.i64 8
+    v11 = imul v4, v10
+    v12 = iadd v3, v11
+    v13 = load.i64 v12
+    v14 = call fn0(v0, v1, v2, v13, v6)
+    v15 = iconst.i64 1
+    v16 = iadd v4, v15
+    v17 = call fn1(v0, v1, v2, v3, v16, v5, v6)
+    return_call fn2(v14, v17)
+}
+
+function %D$$cmp_2floader$$mlRawWalkGetField(i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 tail
+    fn0 = %v$$cmp_2ftypes$$SListCount sig0
+    sig1 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlRawWalkExpr sig1
+    sig2 = (i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fnames$$formItem sig2
+    sig3 = (i64) -> i64 tail
+    fn3 = %D$$cmp_2ftypes$$sTag sig3
+    sig4 = (i64, i64) -> i64 tail
+    fn4 = %D$$cmp_2floader$$mlShapeField sig4
+    sig5 = (i64) -> i64 tail
+    fn5 = %v$$cmp_2ftypes$$SIntValue sig5
+    sig6 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn6 = %D$$cmp_2floader$$mlRawWalkTail sig6
+    sig7 = (i64) -> i64 tail
+    fn7 = %v$$cmp_2ftypes$$SListItems sig7
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64):
+    v5 = call fn0(v3)
+    v6 = iconst.i64 3
+    v7 = icmp eq v5, v6
+    v8 = sextend.i64 v7
+    brif v8, block1, block2
+block1:
+    v9 = iconst.i64 1
+    v10 = call fn2(v3, v9)
+    v11 = call fn1(v0, v1, v2, v10, v4)
+    v12 = iconst.i64 2
+    v13 = call fn2(v3, v12)
+    v14 = call fn3(v13)
+    v15 = iconst.i64 0
+    v16 = icmp eq v14, v15
+    v17 = sextend.i64 v16
+    brif v17, block3, block4
+block3:
+    v18 = call fn5(v13)
+    return_call fn4(v11, v18)
+block4:
+    v19 = call fn1(v0, v1, v2, v13, v4)
+    v20 = iconst.i64 0
+    return v20
+block2:
+    v21 = call fn7(v3)
+    v22 = iconst.i64 1
+    v23 = call fn0(v3)
+    return_call fn6(v0, v1, v2, v21, v22, v23, v4)
+}
+
+function %D$$cmp_2floader$$mlRawWalkDestructGo(i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlRawWalkExpr sig0
+    sig1 = (i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fnames$$formItem sig1
+    sig2 = (i64) -> i64 tail
+    fn2 = %D$$cmp_2ftypes$$sTag sig2
+    sig3 = (i64, i64, i64, i64) -> i64 tail
+    fn3 = %D$$cmp_2floader$$mlEnvBind sig3
+    sig4 = (i64) -> i64 tail
+    fn4 = %v$$cmp_2ftypes$$SIdentPtr sig4
+    sig5 = (i64) -> i64 tail
+    fn5 = %v$$cmp_2ftypes$$SIdentLen sig5
+    sig6 = (i64, i64) -> i64 tail
+    fn6 = %D$$cmp_2floader$$mlShapeField sig6
+    sig7 = (i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn7 = %D$$cmp_2floader$$mlRawWalkDestructGo sig7
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64, v8: i64):
+    jump block1(v0, v1, v2, v3, v4, v5, v6, v7, v8)
+block1(v9: i64, v10: i64, v11: i64, v12: i64, v13: i64, v14: i64, v15: i64, v16: i64, v17: i64):
+    v18 = icmp eq v13, v14
+    v19 = sextend.i64 v18
+    brif v19, block2, block3
+block2:
+    return_call fn0(v9, v10, v11, v17, v15)
+block3:
+    v20 = call fn1(v12, v13)
+    v21 = call fn2(v20)
+    v22 = iconst.i64 1
+    v23 = icmp eq v21, v22
+    v24 = sextend.i64 v23
+    brif v24, block4, block5
+block4:
+    v25 = call fn4(v20)
+    v26 = call fn5(v20)
+    v27 = call fn6(v16, v13)
+    v28 = call fn3(v15, v25, v26, v27)
+    v29 = iconst.i64 1
+    v30 = iadd v13, v29
+    jump block1(v9, v10, v11, v12, v30, v14, v28, v16, v17)
+block5:
+    v31 = iconst.i64 1
+    v32 = iadd v13, v31
+    jump block1(v9, v10, v11, v12, v32, v14, v15, v16, v17)
 }
 
 function %D$$cmp_2floader$$mlRawWalkLet(i64, i64, i64, i64, i64) -> i64 tail {
@@ -69844,12 +70387,14 @@ function %D$$cmp_2floader$$mlRawWalkLet(i64, i64, i64, i64, i64) -> i64 tail {
     fn4 = %D$$cmp_2floader$$mlRawWalkExpr sig4
     sig5 = (i64) -> i64 tail
     fn5 = %D$$cmp_2ftypes$$sTag sig5
-    sig6 = (i64, i64, i64) -> i64 tail
-    fn6 = %D$$cmp_2floader$$mlPtrEnvAdd sig6
+    sig6 = (i64, i64, i64, i64) -> i64 tail
+    fn6 = %D$$cmp_2floader$$mlEnvBind sig6
     sig7 = (i64) -> i64 tail
     fn7 = %v$$cmp_2ftypes$$SIdentPtr sig7
     sig8 = (i64) -> i64 tail
     fn8 = %v$$cmp_2ftypes$$SIdentLen sig8
+    sig9 = (i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn9 = %D$$cmp_2floader$$mlRawWalkDestructGo sig9
 block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64):
     v5 = call fn0(v3)
     v6 = iconst.i64 4
@@ -69867,26 +70412,34 @@ block2:
     v14 = iconst.i64 2
     v15 = call fn3(v3, v14)
     v16 = call fn4(v0, v1, v2, v15, v4)
-    v17 = iconst.i64 1
-    v18 = icmp eq v16, v17
-    v19 = sextend.i64 v18
-    v20 = call fn5(v13)
-    v21 = iconst.i64 1
-    v22 = icmp eq v20, v21
-    v23 = sextend.i64 v22
-    v24 = band v19, v23
-    brif v24, block3, block4
+    v17 = call fn5(v13)
+    v18 = iconst.i64 1
+    v19 = icmp eq v17, v18
+    v20 = sextend.i64 v19
+    brif v20, block3, block4
 block3:
-    v25 = call fn7(v13)
-    v26 = call fn8(v13)
-    v27 = call fn6(v4, v25, v26)
-    jump block5(v27)
+    v21 = call fn7(v13)
+    v22 = call fn8(v13)
+    v23 = call fn6(v4, v21, v22, v16)
+    v24 = iconst.i64 3
+    v25 = call fn3(v3, v24)
+    return_call fn4(v0, v1, v2, v25, v23)
 block4:
-    jump block5(v4)
-block5(v28: i64):
-    v29 = iconst.i64 3
-    v30 = call fn3(v3, v29)
-    return_call fn4(v0, v1, v2, v30, v28)
+    v26 = call fn5(v13)
+    v27 = iconst.i64 4
+    v28 = icmp eq v26, v27
+    v29 = sextend.i64 v28
+    brif v29, block5, block6
+block5:
+    v30 = iconst.i64 0
+    v31 = call fn0(v13)
+    v32 = iconst.i64 3
+    v33 = call fn3(v3, v32)
+    return_call fn9(v0, v1, v2, v13, v30, v31, v4, v16, v33)
+block6:
+    v34 = iconst.i64 3
+    v35 = call fn3(v3, v34)
+    return_call fn4(v0, v1, v2, v35, v4)
 }
 
 function %D$$cmp_2floader$$mlRawWalkIf(i64, i64, i64, i64, i64) -> i64 tail {
@@ -69896,10 +70449,12 @@ function %D$$cmp_2floader$$mlRawWalkIf(i64, i64, i64, i64, i64) -> i64 tail {
     fn1 = %D$$cmp_2floader$$mlRawWalkExpr sig1
     sig2 = (i64, i64) -> i64 tail
     fn2 = %D$$cmp_2fnames$$formItem sig2
-    sig3 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn3 = %D$$cmp_2floader$$mlRawWalkTail sig3
-    sig4 = (i64) -> i64 tail
-    fn4 = %v$$cmp_2ftypes$$SListItems sig4
+    sig3 = (i64, i64) -> i64 tail
+    fn3 = %D$$cmp_2floader$$mlShapeMerge sig3
+    sig4 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn4 = %D$$cmp_2floader$$mlRawWalkTail sig4
+    sig5 = (i64) -> i64 tail
+    fn5 = %v$$cmp_2ftypes$$SListItems sig5
 block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64):
     v5 = call fn0(v3)
     v6 = iconst.i64 4
@@ -69916,25 +70471,12 @@ block1:
     v15 = iconst.i64 3
     v16 = call fn2(v3, v15)
     v17 = call fn1(v0, v1, v2, v16, v4)
-    v18 = iconst.i64 1
-    v19 = icmp eq v14, v18
-    v20 = sextend.i64 v19
-    v21 = iconst.i64 1
-    v22 = icmp eq v17, v21
-    v23 = sextend.i64 v22
-    v24 = bor v20, v23
-    brif v24, block3, block4
-block3:
-    v25 = iconst.i64 1
-    return v25
-block4:
-    v26 = iconst.i64 0
-    return v26
+    return_call fn3(v14, v17)
 block2:
-    v27 = call fn4(v3)
-    v28 = iconst.i64 1
-    v29 = call fn0(v3)
-    return_call fn3(v0, v1, v2, v27, v28, v29, v4)
+    v18 = call fn5(v3)
+    v19 = iconst.i64 1
+    v20 = call fn0(v3)
+    return_call fn4(v0, v1, v2, v18, v19, v20, v4)
 }
 
 function %D$$cmp_2floader$$mlRawWalkCases(i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
@@ -69948,6 +70490,8 @@ function %D$$cmp_2floader$$mlRawWalkCases(i64, i64, i64, i64, i64, i64, i64, i64
     fn3 = %D$$cmp_2fnames$$formItem sig3
     sig4 = (i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
     fn4 = %D$$cmp_2floader$$mlRawWalkCases sig4
+    sig5 = (i64, i64) -> i64 tail
+    fn5 = %D$$cmp_2floader$$mlShapeMerge sig5
 block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64):
     jump block1(v0, v1, v2, v3, v4, v5, v6, v7)
 block1(v8: i64, v9: i64, v10: i64, v11: i64, v12: i64, v13: i64, v14: i64, v15: i64):
@@ -69977,21 +70521,12 @@ block4:
     v33 = call fn2(v8, v9, v10, v32, v14)
     v34 = iconst.i64 1
     v35 = iadd v12, v34
-    v36 = iconst.i64 1
-    v37 = icmp eq v15, v36
-    v38 = sextend.i64 v37
-    v39 = iconst.i64 1
-    v40 = icmp eq v33, v39
-    v41 = sextend.i64 v40
-    v42 = bor v38, v41
-    v43 = iconst.i64 1
-    v44 = iconst.i64 0
-    v45 = select v42, v43, v44
-    jump block1(v8, v9, v10, v11, v35, v13, v14, v45)
+    v36 = call fn5(v15, v33)
+    jump block1(v8, v9, v10, v11, v35, v13, v14, v36)
 block5:
-    v46 = iconst.i64 1
-    v47 = iadd v12, v46
-    jump block1(v8, v9, v10, v11, v47, v13, v14, v15)
+    v37 = iconst.i64 1
+    v38 = iadd v12, v37
+    jump block1(v8, v9, v10, v11, v38, v13, v14, v15)
 }
 
 function %D$$cmp_2floader$$mlRawWalkSwitch(i64, i64, i64, i64, i64) -> i64 tail {
@@ -70007,8 +70542,10 @@ function %D$$cmp_2floader$$mlRawWalkSwitch(i64, i64, i64, i64, i64) -> i64 tail 
     fn4 = %D$$cmp_2floader$$mlRawWalkCases sig4
     sig5 = (i64) -> i64 tail
     fn5 = %v$$cmp_2ftypes$$SListItems sig5
-    sig6 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn6 = %D$$cmp_2floader$$mlRawWalkTail sig6
+    sig6 = (i64, i64) -> i64 tail
+    fn6 = %D$$cmp_2floader$$mlShapeMerge sig6
+    sig7 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn7 = %D$$cmp_2floader$$mlRawWalkTail sig7
 block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64):
     v5 = call fn0(v3)
     v6 = iconst.i64 4
@@ -70040,38 +70577,160 @@ block5(v24: i64):
     v25 = iconst.i64 3
     v26 = call fn2(v3, v25)
     v27 = call fn1(v0, v1, v2, v26, v4)
-    v28 = iconst.i64 1
-    v29 = icmp eq v24, v28
-    v30 = sextend.i64 v29
-    v31 = iconst.i64 1
-    v32 = icmp eq v27, v31
-    v33 = sextend.i64 v32
-    v34 = bor v30, v33
-    brif v34, block6, block7
-block6:
-    v35 = iconst.i64 1
-    return v35
-block7:
-    v36 = iconst.i64 0
-    return v36
+    return_call fn6(v24, v27)
 block2:
-    v37 = call fn5(v3)
-    v38 = iconst.i64 1
-    v39 = call fn0(v3)
-    return_call fn6(v0, v1, v2, v37, v38, v39, v4)
+    v28 = call fn5(v3)
+    v29 = iconst.i64 1
+    v30 = call fn0(v3)
+    return_call fn7(v0, v1, v2, v28, v29, v30, v4)
 }
 
-function %D$$cmp_2floader$$mlRawWalkArms(i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+function %D$$cmp_2floader$$mlRawWalkArmBinders(i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
     sig0 = (i64, i64) -> i64 tail
     fn0 = %D$$cmp_2fnames$$formItem sig0
     sig1 = (i64) -> i64 tail
     fn1 = %D$$cmp_2ftypes$$sTag sig1
     sig2 = (i64) -> i64 tail
-    fn2 = %v$$cmp_2ftypes$$SListCount sig2
-    sig3 = (i64, i64, i64, i64, i64) -> i64 tail
-    fn3 = %D$$cmp_2floader$$mlRawWalkExpr sig3
-    sig4 = (i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn4 = %D$$cmp_2floader$$mlRawWalkArms sig4
+    fn2 = %D$$cmp_2fnames$$isUnderscore sig2
+    sig3 = (i64, i64, i64, i64) -> i64 tail
+    fn3 = %D$$cmp_2floader$$mlVariantFieldShape sig3
+    sig4 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn4 = %D$$cmp_2floader$$mlRawWalkArmBinders sig4
+    sig5 = (i64, i64, i64, i64) -> i64 tail
+    fn5 = %D$$cmp_2floader$$mlEnvBind sig5
+    sig6 = (i64) -> i64 tail
+    fn6 = %v$$cmp_2ftypes$$SIdentPtr sig6
+    sig7 = (i64) -> i64 tail
+    fn7 = %v$$cmp_2ftypes$$SIdentLen sig7
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64):
+    jump block1(v0, v1, v2, v3, v4, v5, v6)
+block1(v7: i64, v8: i64, v9: i64, v10: i64, v11: i64, v12: i64, v13: i64):
+    v14 = icmp eq v9, v10
+    v15 = sextend.i64 v14
+    brif v15, block2, block3
+block2:
+    return v11
+block3:
+    v16 = call fn0(v8, v9)
+    v17 = call fn1(v16)
+    v18 = iconst.i64 1
+    v19 = icmp eq v17, v18
+    v20 = sextend.i64 v19
+    v21 = call fn2(v16)
+    v22 = iconst.i64 0
+    v23 = icmp eq v21, v22
+    v24 = sextend.i64 v23
+    v25 = band v20, v24
+    brif v25, block4, block5
+block4:
+    v26 = call fn3(v7, v12, v13, v9)
+    v27 = iconst.i64 1
+    v28 = iadd v9, v27
+    v29 = call fn6(v16)
+    v30 = call fn7(v16)
+    v31 = call fn5(v11, v29, v30, v26)
+    jump block1(v7, v8, v28, v10, v31, v12, v13)
+block5:
+    v32 = iconst.i64 1
+    v33 = iadd v9, v32
+    jump block1(v7, v8, v33, v10, v11, v12, v13)
+}
+
+function %D$$cmp_2floader$$mlRawWalkArm(i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 tail
+    fn0 = %D$$cmp_2ftypes$$sTag sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %v$$cmp_2ftypes$$SListCount sig1
+    sig2 = (i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fnames$$formItem sig2
+    sig3 = (i64) -> i64 tail
+    fn3 = %D$$cmp_2fnames$$isUnderscore sig3
+    sig4 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn4 = %D$$cmp_2floader$$mlRawWalkExpr sig4
+    sig5 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn5 = %D$$cmp_2floader$$mlRawWalkArmBinders sig5
+    sig6 = (i64) -> i64 tail
+    fn6 = %v$$cmp_2ftypes$$SIdentPtr sig6
+    sig7 = (i64) -> i64 tail
+    fn7 = %v$$cmp_2ftypes$$SIdentLen sig7
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64):
+    v5 = call fn0(v3)
+    v6 = iconst.i64 4
+    v7 = icmp eq v5, v6
+    v8 = sextend.i64 v7
+    v9 = call fn1(v3)
+    v10 = iconst.i64 2
+    v11 = icmp eq v9, v10
+    v12 = sextend.i64 v11
+    v13 = band v8, v12
+    brif v13, block1, block2
+block1:
+    v14 = iconst.i64 0
+    v15 = call fn2(v3, v14)
+    v16 = call fn3(v15)
+    v17 = iconst.i64 1
+    v18 = icmp eq v16, v17
+    v19 = sextend.i64 v18
+    brif v19, block3, block4
+block3:
+    v20 = iconst.i64 1
+    v21 = call fn2(v3, v20)
+    return_call fn4(v0, v1, v2, v21, v4)
+block4:
+    v22 = call fn0(v15)
+    v23 = iconst.i64 4
+    v24 = icmp eq v22, v23
+    v25 = sextend.i64 v24
+    brif v25, block5, block6
+block5:
+    v26 = call fn1(v15)
+    v27 = iconst.i64 0
+    v28 = icmp sgt v26, v27
+    v29 = sextend.i64 v28
+    brif v29, block7, block8
+block7:
+    v30 = iconst.i64 0
+    v31 = call fn2(v15, v30)
+    v32 = call fn0(v31)
+    v33 = iconst.i64 1
+    v34 = icmp eq v32, v33
+    v35 = sextend.i64 v34
+    brif v35, block9, block10
+block9:
+    v36 = iconst.i64 1
+    v37 = call fn1(v15)
+    v38 = call fn6(v31)
+    v39 = call fn7(v31)
+    v40 = call fn5(v0, v15, v36, v37, v4, v38, v39)
+    v41 = iconst.i64 1
+    v42 = call fn2(v3, v41)
+    return_call fn4(v0, v1, v2, v42, v40)
+block10:
+    v43 = iconst.i64 1
+    v44 = call fn2(v3, v43)
+    return_call fn4(v0, v1, v2, v44, v4)
+block8:
+    v45 = iconst.i64 1
+    v46 = call fn2(v3, v45)
+    return_call fn4(v0, v1, v2, v46, v4)
+block6:
+    v47 = iconst.i64 1
+    v48 = call fn2(v3, v47)
+    return_call fn4(v0, v1, v2, v48, v4)
+block2:
+    v49 = iconst.i64 0
+    return v49
+}
+
+function %D$$cmp_2floader$$mlRawWalkArms(i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlRawWalkArm sig0
+    sig1 = (i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fnames$$formItem sig1
+    sig2 = (i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2floader$$mlRawWalkArms sig2
+    sig3 = (i64, i64) -> i64 tail
+    fn3 = %D$$cmp_2floader$$mlShapeMerge sig3
 block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64):
     jump block1(v0, v1, v2, v3, v4, v5, v6, v7)
 block1(v8: i64, v9: i64, v10: i64, v11: i64, v12: i64, v13: i64, v14: i64, v15: i64):
@@ -70081,38 +70740,12 @@ block1(v8: i64, v9: i64, v10: i64, v11: i64, v12: i64, v13: i64, v14: i64, v15: 
 block2:
     return v15
 block3:
-    v18 = call fn0(v11, v12)
-    v19 = call fn1(v18)
-    v20 = iconst.i64 4
-    v21 = icmp eq v19, v20
-    v22 = sextend.i64 v21
-    v23 = call fn2(v18)
-    v24 = iconst.i64 2
-    v25 = icmp eq v23, v24
-    v26 = sextend.i64 v25
-    v27 = band v22, v26
-    brif v27, block4, block5
-block4:
-    v28 = iconst.i64 1
-    v29 = call fn0(v18, v28)
-    v30 = call fn3(v8, v9, v10, v29, v14)
-    v31 = iconst.i64 1
-    v32 = iadd v12, v31
-    v33 = iconst.i64 1
-    v34 = icmp eq v15, v33
-    v35 = sextend.i64 v34
-    v36 = iconst.i64 1
-    v37 = icmp eq v30, v36
-    v38 = sextend.i64 v37
-    v39 = bor v35, v38
-    v40 = iconst.i64 1
-    v41 = iconst.i64 0
-    v42 = select v39, v40, v41
-    jump block1(v8, v9, v10, v11, v32, v13, v14, v42)
-block5:
-    v43 = iconst.i64 1
-    v44 = iadd v12, v43
-    jump block1(v8, v9, v10, v11, v44, v13, v14, v15)
+    v18 = call fn1(v11, v12)
+    v19 = call fn0(v8, v9, v10, v18, v14)
+    v20 = iconst.i64 1
+    v21 = iadd v12, v20
+    v22 = call fn3(v15, v19)
+    jump block1(v8, v9, v10, v11, v21, v13, v14, v22)
 }
 
 function %D$$cmp_2floader$$mlRawWalkMatch(i64, i64, i64, i64, i64) -> i64 tail {
@@ -70149,6 +70782,69 @@ block2:
     return_call fn4(v0, v1, v2, v15, v16, v17, v4)
 }
 
+function %D$$cmp_2floader$$mlRawWalkShadowParamList(i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fnames$$formItem sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %D$$cmp_2ftypes$$sTag sig1
+    sig2 = (i64) -> i64 tail
+    fn2 = %v$$cmp_2ftypes$$SListCount sig2
+    sig3 = (i64) -> i64 tail
+    fn3 = %v$$cmp_2ftypes$$SListItems sig3
+    sig4 = (i64, i64, i64, i64) -> i64 tail
+    fn4 = %D$$cmp_2floader$$mlRawWalkShadowParamList sig4
+    sig5 = (i64, i64, i64, i64) -> i64 tail
+    fn5 = %D$$cmp_2floader$$mlEnvBind sig5
+    sig6 = (i64) -> i64 tail
+    fn6 = %v$$cmp_2ftypes$$SIdentPtr sig6
+    sig7 = (i64) -> i64 tail
+    fn7 = %v$$cmp_2ftypes$$SIdentLen sig7
+block0(v0: i64, v1: i64, v2: i64, v3: i64):
+    jump block1(v0, v1, v2, v3)
+block1(v4: i64, v5: i64, v6: i64, v7: i64):
+    v8 = icmp eq v6, v7
+    v9 = sextend.i64 v8
+    brif v9, block2, block3
+block2:
+    return v4
+block3:
+    v10 = call fn0(v5, v6)
+    v11 = call fn1(v10)
+    v12 = iconst.i64 4
+    v13 = icmp eq v11, v12
+    v14 = sextend.i64 v13
+    v15 = call fn2(v10)
+    v16 = iconst.i64 2
+    v17 = icmp eq v15, v16
+    v18 = sextend.i64 v17
+    v19 = band v14, v18
+    brif v19, block4, block5
+block4:
+    v20 = call fn3(v10)
+    v21 = load.i64 v20
+    v22 = call fn1(v21)
+    v23 = iconst.i64 1
+    v24 = icmp eq v22, v23
+    v25 = sextend.i64 v24
+    brif v25, block6, block7
+block6:
+    v26 = call fn6(v21)
+    v27 = call fn7(v21)
+    v28 = iconst.i64 0
+    v29 = call fn5(v4, v26, v27, v28)
+    v30 = iconst.i64 1
+    v31 = iadd v6, v30
+    jump block1(v29, v5, v31, v7)
+block7:
+    v32 = iconst.i64 1
+    v33 = iadd v6, v32
+    jump block1(v4, v5, v33, v7)
+block5:
+    v34 = iconst.i64 1
+    v35 = iadd v6, v34
+    jump block1(v4, v5, v35, v7)
+}
+
 function %D$$cmp_2floader$$mlRawWalkFn(i64, i64, i64, i64, i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 tail
     fn0 = %v$$cmp_2ftypes$$SListCount sig0
@@ -70162,8 +70858,18 @@ function %D$$cmp_2floader$$mlRawWalkFn(i64, i64, i64, i64, i64, i64) -> i64 tail
     fn4 = %D$$cmp_2fnames$$formItem sig4
     sig5 = (i64, i64, i64) -> i64 tail
     fn5 = %D$$cmp_2floader$$mlCheckTypePtr sig5
-    sig6 = (i64, i64, i64, i64, i64) -> i64 tail
-    fn6 = %D$$cmp_2floader$$mlRawWalkExpr sig6
+    sig6 = (i64) -> i64 tail
+    fn6 = %D$$cmp_2ftypes$$sTag sig6
+    sig7 = (i64, i64, i64, i64) -> i64 tail
+    fn7 = %D$$cmp_2floader$$mlEnvBind sig7
+    sig8 = (i64) -> i64 tail
+    fn8 = %v$$cmp_2ftypes$$SIdentPtr sig8
+    sig9 = (i64) -> i64 tail
+    fn9 = %v$$cmp_2ftypes$$SIdentLen sig9
+    sig10 = (i64, i64, i64, i64) -> i64 tail
+    fn10 = %D$$cmp_2floader$$mlRawWalkShadowParamList sig10
+    sig11 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn11 = %D$$cmp_2floader$$mlRawWalkExpr sig11
 block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64):
     v6 = iconst.i64 1
     v7 = icmp eq v5, v6
@@ -70195,10 +70901,48 @@ block2:
     v29 = call fn3(v28, v1, v2)
     v30 = call fn4(v3, v25)
     v31 = call fn5(v30, v1, v2)
-    v32 = call fn4(v3, v27)
-    v33 = call fn6(v0, v1, v2, v32, v4)
-    v34 = iconst.i64 0
-    return v34
+    v32 = call fn4(v3, v23)
+    v33 = iconst.i64 1
+    v34 = icmp eq v5, v33
+    v35 = sextend.i64 v34
+    v36 = iconst.i64 1
+    v37 = call fn4(v3, v36)
+    v38 = call fn6(v37)
+    v39 = iconst.i64 1
+    v40 = icmp eq v38, v39
+    v41 = sextend.i64 v40
+    v42 = band v35, v41
+    brif v42, block3, block4
+block3:
+    v43 = iconst.i64 1
+    v44 = call fn4(v3, v43)
+    v45 = call fn8(v44)
+    v46 = iconst.i64 1
+    v47 = call fn4(v3, v46)
+    v48 = call fn9(v47)
+    v49 = iconst.i64 0
+    v50 = call fn7(v4, v45, v48, v49)
+    jump block5(v50)
+block4:
+    jump block5(v4)
+block5(v51: i64):
+    v52 = call fn6(v32)
+    v53 = iconst.i64 4
+    v54 = icmp eq v52, v53
+    v55 = sextend.i64 v54
+    brif v55, block6, block7
+block6:
+    v56 = iconst.i64 0
+    v57 = call fn0(v32)
+    v58 = call fn10(v51, v32, v56, v57)
+    jump block8(v58)
+block7:
+    jump block8(v51)
+block8(v59: i64):
+    v60 = call fn4(v3, v27)
+    v61 = call fn11(v0, v1, v2, v60, v59)
+    v62 = iconst.i64 0
+    return v62
 }
 
 function %D$$cmp_2floader$$mlExternNameHasGo(i64, i64, i64, i64, i64) -> i64 tail {
@@ -70676,50 +71420,73 @@ function %D$$cmp_2floader$$mlRawWalkCall(i64, i64, i64, i64, i64, i64, i64) -> i
     fn0 = %D$$cmp_2floader$$mlNsFindValue sig0
     sig1 = (i64, i64, i64) -> i64 tail
     fn1 = %D$$cmp_2floader$$mlExternNameHas sig1
-    sig2 = (i64, i64, i64, i64, i64) tail
-    fn2 = %D$$cmp_2fdiag$$mlDie sig2
-    sig3 = (i64) -> i64 tail
-    fn3 = %D$$cmp_2ftypes$$sLine sig3
+    sig2 = (i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2floader$$mlIsPreludeExternName sig2
+    sig3 = (i64, i64, i64, i64, i64) tail
+    fn3 = %D$$cmp_2fdiag$$mlDie sig3
     sig4 = (i64) -> i64 tail
-    fn4 = %D$$cmp_2ftypes$$sCol sig4
-    sig5 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn5 = %D$$cmp_2floader$$mlRawWalkTail sig5
-    sig6 = (i64) -> i64 tail
-    fn6 = %v$$cmp_2ftypes$$SListItems sig6
+    fn4 = %D$$cmp_2ftypes$$sLine sig4
+    sig5 = (i64) -> i64 tail
+    fn5 = %D$$cmp_2ftypes$$sCol sig5
+    sig6 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn6 = %D$$cmp_2floader$$mlRawWalkTail sig6
     sig7 = (i64) -> i64 tail
-    fn7 = %v$$cmp_2ftypes$$SListCount sig7
-    sig8 = (i64, i64, i64) -> i64 tail
-    fn8 = %D$$cmp_2floader$$mlCallReturnPtr sig8
+    fn7 = %v$$cmp_2ftypes$$SListItems sig7
+    sig8 = (i64) -> i64 tail
+    fn8 = %v$$cmp_2ftypes$$SListCount sig8
+    sig9 = (i64, i64, i64) -> i64 tail
+    fn9 = %D$$cmp_2floader$$mlCallReturnPtr sig9
 block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64):
     v7 = iconst.i64 0
-    v8 = icmp ne v0, v7
+    v8 = icmp eq v0, v7
     v9 = sextend.i64 v8
-    v10 = call fn0(v0, v4, v5)
-    v11 = iconst.i64 0
-    v12 = icmp eq v10, v11
-    v13 = sextend.i64 v12
-    v14 = call fn1(v0, v4, v5)
-    v15 = iconst.i64 1
-    v16 = icmp eq v14, v15
-    v17 = sextend.i64 v16
-    v18 = band v13, v17
-    v19 = band v9, v18
-    brif v19, block1, block2
+    brif v9, block1, block2
 block1:
-    v20 = call fn3(v3)
-    v21 = call fn4(v3)
-    v22 = symbol_value.i64 gv0
-    call fn2(v20, v21, v22, v4, v5)
-    jump block3(v0)
+    v10 = iconst.i64 0
+    jump block3(v10)
 block2:
-    v23 = iconst.i64 0
-    jump block3(v23)
-block3(v24: i64):
-    v25 = call fn6(v3)
+    v11 = call fn0(v0, v4, v5)
+    jump block3(v11)
+block3(v12: i64):
+    v13 = iconst.i64 0
+    v14 = icmp eq v0, v13
+    v15 = sextend.i64 v14
+    brif v15, block4, block5
+block4:
+    v16 = iconst.i64 0
+    jump block6(v16)
+block5:
+    v17 = call fn1(v0, v4, v5)
+    jump block6(v17)
+block6(v18: i64):
+    v19 = iconst.i64 0
+    v20 = icmp eq v12, v19
+    v21 = sextend.i64 v20
+    v22 = iconst.i64 1
+    v23 = icmp eq v18, v22
+    v24 = sextend.i64 v23
+    v25 = call fn2(v4, v5)
     v26 = iconst.i64 1
-    v27 = call fn7(v3)
-    v28 = call fn5(v0, v1, v2, v25, v26, v27, v6)
-    return_call fn8(v0, v4, v5)
+    v27 = icmp eq v25, v26
+    v28 = sextend.i64 v27
+    v29 = bor v24, v28
+    v30 = band v21, v29
+    brif v30, block7, block8
+block7:
+    v31 = call fn4(v3)
+    v32 = call fn5(v3)
+    v33 = symbol_value.i64 gv0
+    call fn3(v31, v32, v33, v4, v5)
+    jump block9(v0)
+block8:
+    v34 = iconst.i64 0
+    jump block9(v34)
+block9(v35: i64):
+    v36 = call fn7(v3)
+    v37 = iconst.i64 1
+    v38 = call fn8(v3)
+    v39 = call fn6(v0, v1, v2, v36, v37, v38, v6)
+    return_call fn9(v0, v4, v5)
 }
 
 function %D$$cmp_2floader$$mlRawWalkList(i64, i64, i64, i64, i64) -> i64 tail {
@@ -70759,10 +71526,14 @@ function %D$$cmp_2floader$$mlRawWalkList(i64, i64, i64, i64, i64) -> i64 tail {
     fn14 = %D$$cmp_2floader$$mlRawWalkSwitch sig14
     sig15 = (i64, i64, i64, i64, i64) -> i64 tail
     fn15 = %D$$cmp_2floader$$mlRawWalkMatch sig15
-    sig16 = (i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn16 = %D$$cmp_2floader$$mlRawWalkFn sig16
-    sig17 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn17 = %D$$cmp_2floader$$mlRawWalkCall sig17
+    sig16 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn16 = %D$$cmp_2floader$$mlRawWalkTupleArgs sig16
+    sig17 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn17 = %D$$cmp_2floader$$mlRawWalkGetField sig17
+    sig18 = (i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn18 = %D$$cmp_2floader$$mlRawWalkFn sig18
+    sig19 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn19 = %D$$cmp_2floader$$mlRawWalkCall sig19
 block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64):
     v5 = call fn0(v3)
     v6 = iconst.i64 0
@@ -70784,136 +71555,136 @@ block3:
     v16 = call fn3(v0, v1, v2, v11, v4)
     v17 = call fn1(v3)
     v18 = iconst.i64 1
-    return_call fn4(v0, v1, v2, v17, v18, v5, v4)
+    v19 = call fn4(v0, v1, v2, v17, v18, v5, v4)
+    v20 = iconst.i64 0
+    return v20
 block4:
-    v19 = call fn5(v11)
-    v20 = call fn6(v11)
-    v21 = call fn7(v19, v20)
-    v22 = iconst.i64 1
-    v23 = icmp eq v21, v22
-    v24 = sextend.i64 v23
-    brif v24, block5, block6
+    v21 = call fn5(v11)
+    v22 = call fn6(v11)
+    v23 = call fn7(v21, v22)
+    v24 = iconst.i64 1
+    v25 = icmp eq v23, v24
+    v26 = sextend.i64 v25
+    brif v26, block5, block6
 block5:
-    v25 = call fn9(v3)
-    v26 = call fn10(v3)
-    v27 = symbol_value.i64 gv0
-    v28 = iconst.i64 0
-    v29 = iconst.i64 0
-    call fn8(v25, v26, v27, v28, v29)
+    v27 = call fn9(v3)
+    v28 = call fn10(v3)
+    v29 = symbol_value.i64 gv0
+    v30 = iconst.i64 0
+    v31 = iconst.i64 0
+    call fn8(v27, v28, v29, v30, v31)
     trap user1
 block6:
-    v30 = iconst.i64 2
-    v31 = icmp eq v21, v30
-    v32 = sextend.i64 v31
-    brif v32, block7, block8
+    v32 = iconst.i64 2
+    v33 = icmp eq v23, v32
+    v34 = sextend.i64 v33
+    brif v34, block7, block8
 block7:
-    v33 = call fn9(v3)
-    v34 = call fn10(v3)
-    v35 = symbol_value.i64 gv1
-    call fn8(v33, v34, v35, v19, v20)
+    v35 = call fn9(v3)
+    v36 = call fn10(v3)
+    v37 = symbol_value.i64 gv1
+    call fn8(v35, v36, v37, v21, v22)
     trap user1
 block8:
-    v36 = iconst.i64 3
-    v37 = icmp eq v21, v36
-    v38 = sextend.i64 v37
-    brif v38, block9, block10
+    v38 = iconst.i64 3
+    v39 = icmp eq v23, v38
+    v40 = sextend.i64 v39
+    brif v40, block9, block10
 block9:
-    v39 = call fn9(v3)
-    v40 = call fn10(v3)
-    v41 = symbol_value.i64 gv2
-    call fn8(v39, v40, v41, v19, v20)
+    v41 = call fn9(v3)
+    v42 = call fn10(v3)
+    v43 = symbol_value.i64 gv2
+    call fn8(v41, v42, v43, v21, v22)
     trap user1
 block10:
-    v42 = iconst.i64 4
-    v43 = icmp eq v21, v42
-    v44 = sextend.i64 v43
-    brif v44, block11, block12
+    v44 = iconst.i64 4
+    v45 = icmp eq v23, v44
+    v46 = sextend.i64 v45
+    brif v46, block11, block12
 block11:
-    v45 = call fn9(v3)
-    v46 = call fn10(v3)
-    v47 = symbol_value.i64 gv3
-    call fn8(v45, v46, v47, v19, v20)
+    v47 = call fn9(v3)
+    v48 = call fn10(v3)
+    v49 = symbol_value.i64 gv3
+    call fn8(v47, v48, v49, v21, v22)
     trap user1
 block12:
-    v48 = iconst.i64 5
-    v49 = icmp eq v21, v48
-    v50 = sextend.i64 v49
-    brif v50, block13, block14
+    v50 = iconst.i64 5
+    v51 = icmp eq v23, v50
+    v52 = sextend.i64 v51
+    brif v52, block13, block14
 block13:
-    v51 = call fn1(v3)
-    v52 = iconst.i64 1
-    return_call fn11(v0, v1, v2, v51, v52, v5, v4, v19, v20, v3)
+    v53 = call fn1(v3)
+    v54 = iconst.i64 1
+    return_call fn11(v0, v1, v2, v53, v54, v5, v4, v21, v22, v3)
 block14:
-    v53 = iconst.i64 6
-    v54 = icmp eq v21, v53
-    v55 = sextend.i64 v54
-    brif v55, block15, block16
+    v55 = iconst.i64 6
+    v56 = icmp eq v23, v55
+    v57 = sextend.i64 v56
+    brif v57, block15, block16
 block15:
     return_call fn12(v0, v1, v2, v3, v4)
 block16:
-    v56 = iconst.i64 7
-    v57 = icmp eq v21, v56
-    v58 = sextend.i64 v57
-    brif v58, block17, block18
+    v58 = iconst.i64 7
+    v59 = icmp eq v23, v58
+    v60 = sextend.i64 v59
+    brif v60, block17, block18
 block17:
     return_call fn13(v0, v1, v2, v3, v4)
 block18:
-    v59 = iconst.i64 8
-    v60 = icmp eq v21, v59
-    v61 = sextend.i64 v60
-    brif v61, block19, block20
+    v61 = iconst.i64 8
+    v62 = icmp eq v23, v61
+    v63 = sextend.i64 v62
+    brif v63, block19, block20
 block19:
     return_call fn14(v0, v1, v2, v3, v4)
 block20:
-    v62 = iconst.i64 9
-    v63 = icmp eq v21, v62
-    v64 = sextend.i64 v63
-    brif v64, block21, block22
+    v64 = iconst.i64 9
+    v65 = icmp eq v23, v64
+    v66 = sextend.i64 v65
+    brif v66, block21, block22
 block21:
     return_call fn15(v0, v1, v2, v3, v4)
 block22:
-    v65 = iconst.i64 10
-    v66 = icmp eq v21, v65
-    v67 = sextend.i64 v66
-    brif v67, block23, block24
+    v67 = iconst.i64 10
+    v68 = icmp eq v23, v67
+    v69 = sextend.i64 v68
+    brif v69, block23, block24
 block23:
-    v68 = call fn1(v3)
-    v69 = iconst.i64 1
-    return_call fn4(v0, v1, v2, v68, v69, v5, v4)
+    v70 = call fn1(v3)
+    v71 = iconst.i64 1
+    return_call fn16(v0, v1, v2, v70, v71, v5, v4)
 block24:
-    v70 = iconst.i64 11
-    v71 = icmp eq v21, v70
-    v72 = sextend.i64 v71
-    brif v72, block25, block26
+    v72 = iconst.i64 11
+    v73 = icmp eq v23, v72
+    v74 = sextend.i64 v73
+    brif v74, block25, block26
 block25:
-    v73 = call fn1(v3)
-    v74 = iconst.i64 1
-    return_call fn4(v0, v1, v2, v73, v74, v5, v4)
+    return_call fn17(v0, v1, v2, v3, v4)
 block26:
     v75 = iconst.i64 12
-    v76 = icmp eq v21, v75
+    v76 = icmp eq v23, v75
     v77 = sextend.i64 v76
     brif v77, block27, block28
 block27:
     v78 = iconst.i64 0
-    return_call fn16(v0, v1, v2, v3, v4, v78)
+    return_call fn18(v0, v1, v2, v3, v4, v78)
 block28:
     v79 = iconst.i64 13
-    v80 = icmp eq v21, v79
+    v80 = icmp eq v23, v79
     v81 = sextend.i64 v80
     brif v81, block29, block30
 block29:
     v82 = iconst.i64 1
-    return_call fn16(v0, v1, v2, v3, v4, v82)
+    return_call fn18(v0, v1, v2, v3, v4, v82)
 block30:
-    return_call fn17(v0, v1, v2, v3, v19, v20, v4)
+    return_call fn19(v0, v1, v2, v3, v21, v22, v4)
 }
 
 function %D$$cmp_2floader$$mlRawWalkExpr(i64, i64, i64, i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 tail
     fn0 = %D$$cmp_2ftypes$$sTag sig0
     sig1 = (i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2floader$$mlPtrEnvHas sig1
+    fn1 = %D$$cmp_2floader$$mlEnvFind sig1
     sig2 = (i64) -> i64 tail
     fn2 = %v$$cmp_2ftypes$$SIdentPtr sig2
     sig3 = (i64) -> i64 tail
@@ -71084,11 +71855,11 @@ block10:
     return v61
 }
 
-function %D$$cmp_2floader$$mlRawCheckForms(i64, i64, i64, i64, i64, i64) -> i64 tail {
+function %D$$cmp_2floader$$mlRawCheckFormsGo(i64, i64, i64, i64, i64, i64) -> i64 tail {
     sig0 = (i64, i64, i64, i64) -> i64 tail
     fn0 = %D$$cmp_2floader$$mlRawCheckTopForm sig0
     sig1 = (i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2floader$$mlRawCheckForms sig1
+    fn1 = %D$$cmp_2floader$$mlRawCheckFormsGo sig1
 block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64):
     jump block1(v0, v1, v2, v3, v4, v5)
 block1(v6: i64, v7: i64, v8: i64, v9: i64, v10: i64, v11: i64):
@@ -71112,56 +71883,46 @@ block3:
     jump block1(v6, v7, v8, v9, v24, v11)
 }
 
-function %D$$cmp_2floader$$mlTrustCheckModule(i64, i64) -> i64 tail {
-    sig0 = (i64) -> i64 tail
-    fn0 = %D$$cmp_2floader$$mlModPermitted sig0
-    sig1 = (i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2floader$$mlRawCheckForms sig1
-    sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2floader$$mlModKeyP sig2
-    sig3 = (i64) -> i64 tail
-    fn3 = %D$$cmp_2floader$$mlModKeyL sig3
-block0(v0: i64, v1: i64):
-    v2 = call fn0(v0)
-    v3 = iconst.i64 1
-    v4 = icmp eq v2, v3
-    v5 = sextend.i64 v4
-    brif v5, block1, block2
-block1:
+function %D$$cmp_2floader$$mlRawCheckForms(i64, i64, i64, i64, i64, i64) -> i64 tail {
+    gv0 = symbol colocated %B$$cmp_2floader$$mlTrustState
+    sig0 = (i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlRawCheckFormsGo sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlRawRegFree sig1
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64):
     v6 = iconst.i64 0
-    return v6
-block2:
-    v7 = call fn2(v0)
-    v8 = call fn3(v0)
-    v9 = iconst.i64 0
-    v10 = load.i64 v1
-    return_call fn1(v0, v7, v8, v1, v9, v10)
+    v7 = symbol_value.i64 gv0
+    v8 = iconst.i64 16
+    v9 = iadd v7, v8
+    store.i64 v6, v9
+    v10 = iconst.i64 0
+    v11 = call fn0(v0, v1, v2, v3, v4, v5)
+    v12 = symbol_value.i64 gv0
+    v13 = iconst.i64 16
+    v14 = iadd v12, v13
+    v15 = load.i64 v14
+    return_call fn1(v15)
 }
 
-function %D$$cmp_2floader$$mlCheckStdinRaw(i64) -> i64 tail {
+function %D$$cmp_2floader$$mlCheckStdinRaw(i64, i64) -> i64 tail {
     gv0 = symbol colocated %B$$cmp_2fbytes$$mlRootStdinKey
-    sig0 = (i64, i64) -> i64 tail
-    fn0 = %D$$cmp_2floader$$mlAllowRootsHas sig0
-    sig1 = (i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2floader$$mlRawCheckForms sig1
-block0(v0: i64):
-    v1 = symbol_value.i64 gv0
-    v2 = iconst.i64 5
-    v3 = call fn0(v1, v2)
-    v4 = iconst.i64 1
-    v5 = icmp eq v3, v4
-    v6 = sextend.i64 v5
-    brif v6, block1, block2
+    sig0 = (i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlRawCheckForms sig0
+block0(v0: i64, v1: i64):
+    v2 = iconst.i64 1
+    v3 = icmp eq v0, v2
+    v4 = sextend.i64 v3
+    brif v4, block1, block2
 block1:
-    v7 = iconst.i64 0
-    return v7
+    v5 = iconst.i64 0
+    return v5
 block2:
-    v8 = iconst.i64 0
-    v9 = symbol_value.i64 gv0
-    v10 = iconst.i64 5
-    v11 = iconst.i64 0
-    v12 = load.i64 v0
-    return_call fn1(v8, v9, v10, v0, v11, v12)
+    v6 = iconst.i64 0
+    v7 = symbol_value.i64 gv0
+    v8 = iconst.i64 5
+    v9 = iconst.i64 0
+    v10 = load.i64 v1
+    return_call fn0(v6, v7, v8, v1, v9, v10)
 }
 
 function %D$$cmp_2floader$$mlLoadProgram(i32, i64) -> i64 tail {
@@ -71185,7 +71946,7 @@ function %D$$cmp_2floader$$mlLoadProgram(i32, i64) -> i64 tail {
     fn8 = %D$$cmp_2floader$$mlDropFirstForm sig8
     sig9 = (i64, i64, i64) -> i64 tail
     fn9 = %D$$cmp_2floader$$mlMarkerScanNodeList sig9
-    sig10 = (i64) -> i64 tail
+    sig10 = (i64, i64) -> i64 tail
     fn10 = %D$$cmp_2floader$$mlCheckStdinRaw sig10
     sig11 = (i64, i64, i64) -> i64 tail
     fn11 = %D$$cmp_2floader$$mlCheckStdinUse sig11
@@ -71260,7 +72021,7 @@ block5(v36: i64):
     v37 = iconst.i64 0
     v38 = load.i64 v36
     v39 = call fn9(v36, v37, v38)
-    v40 = call fn10(v36)
+    v40 = call fn10(v30, v36)
     v41 = iconst.i64 0
     v42 = load.i64 v36
     v43 = call fn11(v36, v41, v42)
