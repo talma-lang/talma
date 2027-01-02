@@ -1,0 +1,2 @@
+; rc-scratch-lifetime error fixture: unbound variable diagnostic parity.
+(defn main () i32 missing)

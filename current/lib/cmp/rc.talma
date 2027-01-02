@@ -10,6 +10,33 @@
 
 
 
+; T16 RC phase-local owner registry helpers. Each fresh borrowEnvAdd chain
+; cell and each fresh ownedTempName/ownedTempEntry tuple cell created during
+; one captureRewriteDefns pass is recorded once in the RC owner list and
+; released once by value after the last borrow-environment and temp-tuple
+; read, before captureRewriteDefns returns. The registry final backing block
+; and state cell are freed in the same pass; net live is zero. Release reads
+; only the recorded handle by value and never dereferences the freed cell.
+(defn rcOwnerPush ((owner i64) (cell i64)) i64
+  (let _ (listPush owner cell)
+    cell))
+
+(defn rcFreeOwnedGo ((lst i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet lst i)
+        (let _ (free e)
+          (rcFreeOwnedGo lst (iadd i 1) n)))))
+
+(defn rcFreeOwned ((lst i64)) i64
+  (let n (listLen lst)
+    (let _ (rcFreeOwnedGo lst 0 n)
+      (let data (listData lst)
+        (let _ (free data)
+          (let _ (free lst)
+            0))))))
+
+
 (defn captureRewriteDefns ((prog Program) (vt i64)) i64
   (let oldDefns (programDefns prog)
     (let fns (programFns prog)
@@ -22,23 +49,25 @@
         ; beyond T16f's caller-blind single pass).
         (let activeCell (malloc 16)
           (let _ (storeI64 0 activeCell)
-            (let borrows (buildBorrowSigsFix oldDefns fns activeCell)
-              (let aliasMode (loadI64 activeCell)
-                  ; T18: GATE-A — the consume-transfer set (defns whose param is
-                  ; transmuted into a same-variant result). Built over the ORIGINAL
-                  ; bodies (pre-rewrite), consulted by crwDefns (the body rewrite) and
-                  ; crwTerm (GATE-B call-site propagation).
-                  (let transmutes (buildTransmuteSet oldDefns fns borrows vt)
-                    (let newDefns (crwDefns oldDefns 0 (listLen oldDefns)
-                                            (listNew 16) fns data borrows vt transmutes aliasMode activeCell)
-                      (let _ (freeBorrowSigs borrows)
-                        (let _ (free activeCell)
-                          (program fns data newDefns)))))))))))))
+            (let owner (listNew 16)
+              (let borrows (buildBorrowSigsFix oldDefns fns activeCell)
+                (let aliasMode (loadI64 activeCell)
+                    ; T18: GATE-A — the consume-transfer set (defns whose param is
+                    ; transmuted into a same-variant result). Built over the ORIGINAL
+                    ; bodies (pre-rewrite), consulted by crwDefns (the body rewrite) and
+                    ; crwTerm (GATE-B call-site propagation).
+                    (let transmutes (buildTransmuteSet oldDefns fns borrows vt)
+                      (let newDefns (crwDefns oldDefns 0 (listLen oldDefns)
+                                              (listNew 16) fns data borrows vt transmutes aliasMode activeCell owner)
+                        (let _ (rcFreeOwned owner)
+                          (let _ (freeBorrowSigs borrows)
+                            (let _ (free activeCell)
+                              (program fns data newDefns)))))))))))))))
 
 
 (defn crwDefns ((defns i64) (i i64) (n i64) (acc i64)
                   (fns i64) (data i64) (borrows i64) (vt i64) (transmutes i64) (aliasMode i64)
-                  (activeCell i64)) i64
+                  (activeCell i64) (owner i64)) i64
   (if (icmpEq i n)
       acc
       (let de (listGet defns i)
@@ -51,11 +80,11 @@
               (let be0 (seedBorrowEnv (fnSigParams sig) 0
                                         (listLen (fnSigParams sig))
                                         (defnEntryNp de) (defnEntryNl de)
-                                        borrows 0)
+                                        borrows 0 owner)
               ; a defn body is in tail position (its value is the return) → inTail 1.
               (let cell (if (icmpEq aliasMode 0) activeCell 0)
               (let newBody0 (crwTerm (defnEntryBody de)
-                                            env fns data 1 borrows be0 vt transmutes aliasMode activeCell)
+                                            env fns data 1 borrows be0 vt transmutes aliasMode activeCell owner)
                ; T16I param-drop: drop each OWNED (calleeParamEscapes==1, fixpoint-
                ; proven) tracked param on its dead-not-escaping paths, reusing C's
                ; placeDeadDrop. Borrow-classified params (==0) are EXCLUDED — the
@@ -83,7 +112,7 @@
                              (storeI64 0 cell)
                              0)
                   (crwDefns defns (iadd i 1) n
-                              (listPush acc de2) fns data borrows vt transmutes aliasMode activeCell))))))))))))))
+                              (listPush acc de2) fns data borrows vt transmutes aliasMode activeCell owner))))))))))))))
 
 
 ; F045: tail-recursive ADT builder ownership. An owned parameter passed into a
@@ -544,7 +573,7 @@
 
 
 (defn seedBorrowEnv ((params i64) (i i64) (n i64) (selfNp i64) (selfNl i64)
-                       (borrows i64) (be i64)) i64
+                       (borrows i64) (be i64) (owner i64)) i64
   (if (icmpEq i n)
       be
       (let p (listGet params i)
@@ -560,8 +589,8 @@
         (if (iand (icmpEq (calleeParamEscapes borrows selfNp selfNl i) 0)
                   (tyIsDropTracked (pTy p)))
             (seedBorrowEnv params (iadd i 1) n selfNp selfNl borrows
-                           (borrowEnvAdd be (pNp p) (pNl p)))
-            (seedBorrowEnv params (iadd i 1) n selfNp selfNl borrows be)))))
+                           (borrowEnvAdd be (pNp p) (pNl p) owner) owner)
+            (seedBorrowEnv params (iadd i 1) n selfNp selfNl borrows be owner)))))
 
 
 ; T16I param-drop: fold placeDeadDrop over the OWNED tracked params of a defn.
@@ -825,8 +854,8 @@
           (borrowEnvHas (getField be 0) np nl))))
 
 
-(defn borrowEnvAdd ((be i64) (np i64) (nl i64)) i64
-  (tuple be np nl))
+(defn borrowEnvAdd ((be i64) (np i64) (nl i64) (owner i64)) i64
+  (rcOwnerPush owner (tuple be np nl)))
 
 
 ; T16C placeDeadDrop: caller-side dead-path drop placement (the tier's
@@ -1328,16 +1357,16 @@
 ; the call returns. A bare TVar is excluded: its binding owns the reference and
 ; drops it at scope end (or its own dead-path drop). String-literal copies keep
 ; the F020 litCopySym path.
-(defn ownedTempName ((i i64)) i64
+(defn ownedTempName ((i i64) (owner i64)) i64
   (let b0 (bufNew 32)
     (let b1 (bufPushCstr b0 (addrOf synthRcDropTmp))
       (let b2 (bufPushDec b1 i)
-        (tuple (bufData b2) (bufLen b2))))))
+        (rcOwnerPush owner (tuple (bufData b2) (bufLen b2)))))))
 
 
-(defn ownedTempEntry ((term i64) (pty Type) (i i64)) i64
-  (let (np nl) (ownedTempName i)
-    (tuple np nl term pty)))
+(defn ownedTempEntry ((term i64) (pty Type) (i i64) (owner i64)) i64
+  (let (np nl) (ownedTempName i owner)
+    (rcOwnerPush owner (tuple np nl term pty))))
 
 
 ; A synthetic wrapLitCall wrapper term (__rcdrop prefix) is an owned fresh
@@ -1375,7 +1404,7 @@
 ; only positions whose escMask bit is 1 (owned-classified callee params).
 (defn litCollect ((args i64) (n i64) (i i64) (maskMode i64) (escMask i64)
                     (aliasMask i64) (aliasMode i64) (argTys i64) (outArgs i64)
-                    (entries i64)) i64
+                    (entries i64) (owner i64)) i64
   (if (icmpEq i n)
       entries
       (let a (loadI64 (iadd args (imul i 8)))
@@ -1394,10 +1423,10 @@
                       (let tmpTerm (tVar (getField e 0) (getField e 1))
                         (let _ (storeI64 tmpTerm (iadd outArgs (imul i 8)))
                           (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode argTys
-                                      outArgs (listPush entries e)))))
+                                      outArgs (listPush entries e) owner))))
                     (let _ (storeI64 a (iadd outArgs (imul i 8)))
                       (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode argTys
-                                  outArgs entries))))
+                                  outArgs entries owner))))
               (if (iand (icmpEq maskMode 1) (icmpNe escMask 0))
                   (let bit (loadI64 (iadd escMask (imul i 8)))
                     (if (iand (icmpEq bit 0)
@@ -1422,19 +1451,19 @@
                                      (icmpEq aliasHit 1))
                                 (let _ (storeI64 a (iadd outArgs (imul i 8)))
                                   (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode
-                                              argTys outArgs entries))
-                                (let e (ownedTempEntry a aty i)
+                                              argTys outArgs entries owner))
+                                (let e (ownedTempEntry a aty i owner)
                                 (let tmpTerm (tVar (getField e 0) (getField e 1))
                                   (let _ (storeI64 tmpTerm (iadd outArgs (imul i 8)))
                                     (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode
                                                 argTys outArgs
-                                                (listPush entries e))))))))
+                                                (listPush entries e) owner)))))))
                         (let _ (storeI64 a (iadd outArgs (imul i 8)))
                           (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode argTys
-                                      outArgs entries))))
+                                      outArgs entries owner))))
                   (let _ (storeI64 a (iadd outArgs (imul i 8)))
                     (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode argTys
-                                outArgs entries))))))))
+                                outArgs entries owner))))))))
 
 
 (defn wrapLitBinds ((entries i64) (n i64) (i i64) (inner i64)) i64
@@ -1457,10 +1486,11 @@
 ; Wrap callTerm so literal and fresh-owned argument temporaries are released
 ; after the call returns.
 (defn wrapLitCall ((callTerm i64) (args i64) (n i64) (maskMode i64)
-                     (escMask i64) (aliasMask i64) (aliasMode i64) (argTys i64)) i64
+                     (escMask i64) (aliasMask i64) (aliasMode i64) (argTys i64)
+                     (owner i64)) i64
   (if (icmpEq n 0)
       callTerm
-      (let entries (litCollect args n 0 maskMode escMask aliasMask aliasMode argTys args (listNew 8))
+      (let entries (litCollect args n 0 maskMode escMask aliasMask aliasMode argTys args (listNew 8) owner)
         (let nEnt (listLen entries)
           (if (icmpEq nEnt 0)
               callTerm
@@ -1502,7 +1532,7 @@
 (defn crwLetNormal ((np i64) (nl i64) (val i64) (body i64) (vty i64)
                        (newVal0 i64) (env i64) (fns i64) (data i64)
                        (inTail i64) (borrows i64) (be i64) (vt i64)
-                       (transmutes i64) (aliasMode i64) (scratch i64)) i64
+                       (transmutes i64) (aliasMode i64) (scratch i64) (owner i64)) i64
        ; clause (3) consume-inc: borrow producer (heap TVar) → inc.
        (let newVal (incIfBorrow newVal0 vty)
         ; T16L M2: decide alias-safety of THIS binding and whether to ELIDE the
@@ -1529,8 +1559,8 @@
                                        (tEnvExtend env np nl vty)
                                        fns data inTail borrows
                                        (if (icmpEq isSafe 0) be
-                                           (borrowEnvAdd be np nl))
-                                       vt transmutes aliasMode scratch)
+                                           (borrowEnvAdd be np nl owner))
+                                       vt transmutes aliasMode scratch owner)
         (let bty (loadI64 (iadd scratch 8))
         ; T18 GATE-B: if this binding is CONSUMED by a consume-transfer call in the
         ; body, its cells are repurposed into that call's result — the result's drop
@@ -1572,7 +1602,7 @@
                   (let _ (storeI64 bty (iadd scratch 8))
                     (tLet np nl newVal2 newBody))))))))))))
 
-(defn crwTerm ((t Term) (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64) (scratch i64)) i64
+(defn crwTerm ((t Term) (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64) (scratch i64) (owner i64)) i64
   (match t
     ((TLitInt _)
       (let _ (storeI64 (tLong) (iadd scratch 8))
@@ -1586,7 +1616,7 @@
         (let _ (storeI64 (if (icmpEq ty 0) (tLong) ty) (iadd scratch 8))
           t)))
     ((TLet np nl val body)
-      (let newVal0 (crwTerm val env fns data 0 borrows be vt transmutes aliasMode scratch)
+      (let newVal0 (crwTerm val env fns data 0 borrows be vt transmutes aliasMode scratch owner)
         (let vty (loadI64 (iadd scratch 8))
         (let tr (tyIsDropTracked vty)
         (let root (if (icmpEq tr 1)
@@ -1630,7 +1660,7 @@
 (if (icmpEq (usedBelow body np nl) 0)
                         (let newBody (crwTerm body
                                                    (tEnvExtend env np nl vty)
-                                                   fns data inTail borrows be vt transmutes aliasMode scratch)
+                                                   fns data inTail borrows be vt transmutes aliasMode scratch owner)
                           (let bty (loadI64 (iadd scratch 8))
                             (let _ (storeI64 bty (iadd scratch 8))
                               (if (icmpEq (aliasBindingIsCall val) 1)
@@ -1642,7 +1672,7 @@
                         (let body1 (substVarTerm body np nl rnp rnl)
                         (let newBody (crwTerm body1
                                                    (tEnvExtend env np nl vty)
-                                                   fns data inTail borrows be vt transmutes aliasMode scratch)
+                                                   fns data inTail borrows be vt transmutes aliasMode scratch owner)
                           (let bty (loadI64 (iadd scratch 8))
                             (let _ (storeI64 bty (iadd scratch 8))
                               (if (icmpEq (aliasBindingIsCall val) 1)
@@ -1652,14 +1682,14 @@
                                         (keepTerm newBody body1)
                                         (tLet (addrOf kwUnderscore) 1 eff (keepTerm newBody body1))))))))))))))
                 (crwLetNormal np nl val body vty adjVal env fns data inTail
-                              borrows be vt transmutes aliasMode scratch))
+                              borrows be vt transmutes aliasMode scratch owner))
               (crwLetNormal np nl val body vty adjVal env fns data inTail
-                            borrows be vt transmutes aliasMode scratch))))))))
+                            borrows be vt transmutes aliasMode scratch owner))))))))
     ((TIf cond th el)
-      (let newCond (crwTerm cond env fns data 0 borrows be vt transmutes aliasMode scratch)
-        (let newTh (crwTerm th env fns data inTail borrows be vt transmutes aliasMode scratch)
+      (let newCond (crwTerm cond env fns data 0 borrows be vt transmutes aliasMode scratch owner)
+        (let newTh (crwTerm th env fns data inTail borrows be vt transmutes aliasMode scratch owner)
           (let tty (loadI64 (iadd scratch 8))
-            (let newEl (crwTerm el env fns data inTail borrows be vt transmutes aliasMode scratch)
+            (let newEl (crwTerm el env fns data inTail borrows be vt transmutes aliasMode scratch owner)
               (let _ (storeI64 tty (iadd scratch 8))
                 (tIf newCond newTh newEl)))))))
     ((TCall np nl args n)
@@ -1668,7 +1698,7 @@
       ; param (mask[i]==0) is NOT inc'd — the +1 borrow-leak elimination. Unknown
       ; callee → mask 0 → inc all (conservative-to-borrow, = T16d behavior).
       (let escMask (borrowMaskFor borrows np nl)
-        (let newArgs (crwTermArgs args n env fns data 1 escMask borrows be vt transmutes aliasMode 1 scratch)
+        (let newArgs (crwTermArgs args n env fns data 1 escMask borrows be vt transmutes aliasMode 1 scratch owner)
           (let argTys (iadd newArgs (imul n 8))
             (let aliasMask (if (icmpEq aliasMode 0) 0 (calleeAliasMask borrows np nl))
             (let _ (if (iand (icmpEq aliasMode 1) (icmpNe aliasMask 0))
@@ -1679,7 +1709,8 @@
                               (tLong)
                               (fnSigRet (fnEntrySig entry)))
                 (let wrapped (wrapLitCall (tCall np nl newArgs n) newArgs n 1
-                                           escMask aliasMask aliasMode argTys)
+                                           escMask aliasMask aliasMode argTys
+                                           owner)
                   (let _ (storeI64 retTy (iadd scratch 8))
                     wrapped))))))))))
     ((TTailCall np nl args n)
@@ -1690,7 +1721,7 @@
       (let escMask (if (icmpEq aliasMode 0) 0 (borrowMaskFor borrows np nl))
         (let newArgs (crwTermArgs args n env fns data 0 escMask borrows be vt
                                   transmutes aliasMode
-                                  (if (icmpEq aliasMode 0) 0 1) scratch)
+                                  (if (icmpEq aliasMode 0) 0 1) scratch owner)
           (let entry (fnFind fns np nl)
             (let retTy (if (icmpEq entry 0)
                             (tLong)
@@ -1705,22 +1736,23 @@
                                  0)
                       (let wrapped (wrapLitCall (tTailCall np nl newArgs n)
                                                  newArgs n 1 escMask aliasMask
-                                                 aliasMode argTys)
+                                                 aliasMode argTys
+                                                 owner)
                         (let _ (storeI64 retTy (iadd scratch 8))
                           wrapped)))))))))))
     ((TSwitch scr cases ncases def)
-      (let newScr (crwTerm scr env fns data 0 borrows be vt transmutes aliasMode scratch)
-        (let newCases (crwTermCases cases ncases env fns data inTail borrows be vt transmutes aliasMode scratch)
-          (let newDef (crwTerm def env fns data inTail borrows be vt transmutes aliasMode scratch)
+      (let newScr (crwTerm scr env fns data 0 borrows be vt transmutes aliasMode scratch owner)
+        (let newCases (crwTermCases cases ncases env fns data inTail borrows be vt transmutes aliasMode scratch owner)
+          (let newDef (crwTerm def env fns data inTail borrows be vt transmutes aliasMode scratch owner)
             (tSwitch newScr newCases ncases newDef)))))
     ((TTuple els n)
       ; raw tuple elements: donation regime, never inc'd (T16d; incing segfaults
       ; self-compile — the bridged-non-heap hazard). incArgs=0.
-      (let newEls (crwTermArgs els n env fns data 0 0 borrows be vt transmutes aliasMode 0 scratch)
+      (let newEls (crwTermArgs els n env fns data 0 0 borrows be vt transmutes aliasMode 0 scratch owner)
         (let _ (storeI64 (tLong) (iadd scratch 8))
           (tTuple newEls n))))
     ((TGetField tup idx)
-      (let newTup (crwTerm tup env fns data 0 borrows be vt transmutes aliasMode scratch)
+      (let newTup (crwTerm tup env fns data 0 borrows be vt transmutes aliasMode scratch owner)
         (let _ (storeI64 (tLong) (iadd scratch 8))
           (tGetField newTup idx))))
     ((TAddrOf _ _)
@@ -1729,7 +1761,7 @@
     ((TBuiltin np nl args n)
       ; builtin operands: not inc'd (T16d). incArgs=0.
       ; stringCopy yields Prim(String) so a TLet-bound copy is drop-tracked.
-      (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes aliasMode 0 scratch)
+      (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes aliasMode 0 scratch owner)
         (let retTy (if (ior (sliceEqCstr np nl (addrOf biStringCopy))
                             (sliceEqCstr np nl (addrOf biStringCopyValid)))
                        (prim (string))
@@ -1737,7 +1769,7 @@
                                 (sliceEqCstr np nl (addrOf biViewSlice)))
                            (prim (stringView))
                            (tLong)))
-          (let wrapped (wrapLitCall (tBuiltin np nl newArgs n) newArgs n 0 0 0 aliasMode 0)
+          (let wrapped (wrapLitCall (tBuiltin np nl newArgs n) newArgs n 0 0 0 aliasMode 0 owner)
             (let _ (storeI64 retTy (iadd scratch 8))
               wrapped)))))
     ((TFnRef np nl)
@@ -1750,18 +1782,18 @@
     ((TCallIndirect callee args n)
       ; indirect callee is unknown at this site (a closure value) → no borrow
       ; signature available → mask 0 → inc all args (conservative-to-borrow).
-      (let newCallee (crwTerm callee env fns data 0 borrows be vt transmutes aliasMode scratch)
+      (let newCallee (crwTerm callee env fns data 0 borrows be vt transmutes aliasMode scratch owner)
         (let cTy (loadI64 (iadd scratch 8))
-          (let newArgs (crwTermArgs args n env fns data 1 0 borrows be vt transmutes aliasMode 0 scratch)
+          (let newArgs (crwTermArgs args n env fns data 1 0 borrows be vt transmutes aliasMode 0 scratch owner)
             (let retTy (if (icmpEq (tagOf cTy) (tagFnType))
                             (fnTypeRet cTy)
                             (tLong))
               (let _ (storeI64 retTy (iadd scratch 8))
                 (tCallIndirect newCallee newArgs n)))))))
     ((TTailCallIndirect callee args n)
-      (let newCallee (crwTerm callee env fns data 0 borrows be vt transmutes aliasMode scratch)
+      (let newCallee (crwTerm callee env fns data 0 borrows be vt transmutes aliasMode scratch owner)
         (let cTy (loadI64 (iadd scratch 8))
-          (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes aliasMode 0 scratch)
+          (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes aliasMode 0 scratch owner)
             (let retTy (if (icmpEq (tagOf cTy) (tagFnType))
                             (fnTypeRet cTy)
                             (tLong))
@@ -1812,7 +1844,7 @@
             ; disposition isn't this frame's), so prove nothing alias-safe here →
             ; no elision inside lambdas (sound, conservative; the borrow fixpoint
             ; for lambda params isn't this `borrows` table's `self` anyway).
-            (let newBody (crwTerm body bodyEnv fns data 1 borrows 0 vt transmutes aliasMode scratch)
+            (let newBody (crwTerm body bodyEnv fns data 1 borrows 0 vt transmutes aliasMode scratch owner)
               (let _bty (loadI64 (iadd scratch 8))
               (let effMode (aliasActiveNow aliasMode borrows)
               (let newBody1 (if (icmpEq effMode 1)
@@ -1838,24 +1870,24 @@
 ; the recursive rewrite of each arg's subterms.
 (defn crwTermArgs ((args i64) (n i64) (env i64) (fns i64) (data i64)
                      (incArgs i64) (escMask i64) (borrows i64) (be i64) (vt i64)
-                     (transmutes i64) (aliasMode i64) (wantTypes i64) (scratch i64)) i64
+                     (transmutes i64) (aliasMode i64) (wantTypes i64) (scratch i64) (owner i64)) i64
   (if (icmpEq n 0)
       0
       (let buf (malloc (if (icmpEq wantTypes 0) (imul n 8) (imul n 16)))
         (let tyBuf (if (icmpEq wantTypes 0) 0 (iadd buf (imul n 8)))
           (let _ (crwTermArgsGo args n 0 buf tyBuf env fns data incArgs escMask
-                                borrows be vt transmutes aliasMode scratch)
+                                borrows be vt transmutes aliasMode scratch owner)
             buf)))))
 
 
 (defn crwTermArgsGo ((args i64) (n i64) (i i64) (buf i64) (tyBuf i64)
                        (env i64) (fns i64) (data i64)
-                       (incArgs i64) (escMask i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64) (scratch i64)) i64
+                       (incArgs i64) (escMask i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64) (scratch i64) (owner i64)) i64
   (if (icmpEq i n)
       0
       (let a (loadI64 (iadd args (imul i 8)))
         ; call args are non-tail positions → inTail 0.
-        (let newA0 (crwTerm a env fns data 0 borrows be vt transmutes aliasMode scratch)
+        (let newA0 (crwTerm a env fns data 0 borrows be vt transmutes aliasMode scratch owner)
           (let aty (loadI64 (iadd scratch 8))
           ; T16D arg-pass ownership accounting + T16F borrow-elision:
           ; inc this arg iff incArgs=1 AND the callee's param i ESCAPES (or the
@@ -1876,23 +1908,23 @@
                 (let _ (if (icmpEq tyBuf 0) 0
                           (storeI64 aty (iadd tyBuf (imul i 8))))
                   (crwTermArgsGo args n (iadd i 1) buf tyBuf env fns data
-                                 incArgs escMask borrows be vt transmutes aliasMode scratch))))))))))
+                                 incArgs escMask borrows be vt transmutes aliasMode scratch owner))))))))))
 
 
-(defn crwTermCases ((cases i64) (n i64) (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64) (scratch i64)) i64
-  (crwTermCasesGo cases n 0 (listNew 4) env fns data inTail borrows be vt transmutes aliasMode scratch))
+(defn crwTermCases ((cases i64) (n i64) (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64) (scratch i64) (owner i64)) i64
+  (crwTermCasesGo cases n 0 (listNew 4) env fns data inTail borrows be vt transmutes aliasMode scratch owner))
 
 
 (defn crwTermCasesGo ((cases i64) (n i64) (i i64) (acc i64)
-                        (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64) (scratch i64)) i64
+                        (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64) (scratch i64) (owner i64)) i64
   (if (icmpEq i n)
       (listData acc)
       (let c (loadI64 (iadd cases (imul i 8)))
         ; switch-case bodies inherit the switch's tail-position.
-        (let newBody (crwTerm (caseBody c) env fns data inTail borrows be vt transmutes aliasMode scratch)
+        (let newBody (crwTerm (caseBody c) env fns data inTail borrows be vt transmutes aliasMode scratch owner)
           (crwTermCasesGo cases n (iadd i 1)
                            (listPush acc (caseCell (caseTag c) newBody))
-                           env fns data inTail borrows be vt transmutes aliasMode scratch)))))
+                           env fns data inTail borrows be vt transmutes aliasMode scratch owner)))))
 
 
 ; T13: collect free variables from a lambda body Term that
