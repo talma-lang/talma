@@ -1,0 +1,28 @@
+; rc-scratch-lifetime positive fixture: exercises the RC borrow-environment
+; chain cells created by borrowEnvAdd (borrow-classified tracked DataType
+; parameters and TLet aliases) and the ownedTempName/ownedTempEntry tuples
+; created when a fresh tracked owned producer is passed to a borrow-classified
+; parameter. Expected stdout is "rc scratch ok\n" and exit 0.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes msg "rc scratch ok\n")
+(data Box (MkBox (v i64)))
+
+(defn peekBox ((b Box)) i64
+  (match b
+    ((MkBox v) v)
+    (_ 0)))
+
+(defn useAlias ((b Box)) i64
+  (let alias b
+    (let x (peekBox alias)
+      (let y (peekBox b)
+        (iadd x y)))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let r (peekBox (mkBox 7))
+    (let h (mkBox 3)
+      (let r2 (useAlias h)
+        (let ok (iand (icmpEq r 7) (icmpEq r2 6))
+          (let _ (write 1 (addrOf msg) 14)
+            (if ok (exit 0) (exit 2))))))))
