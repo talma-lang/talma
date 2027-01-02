@@ -39,7 +39,7 @@ Both compilers compiled `current/src/compiler.talma` with `-I current/lib` under
 | freed requested bytes | 17,128,496 | 19,513,048 | +2,384,552 |
 | live requested bytes | 51,419,632 | 50,040,328 | -1,379,304 |
 | peak live requested bytes | 59,559,560 | 58,383,264 | -1,176,296 |
-| wall time (s, interposer run 1) | 0.323650 | 0.324688 | -0.004841 |
+| wall time (s, interposer run 1) | 0.323650 | 0.324688 | +0.001038 |
 
 Attribution (`nm -n`, single return address per `malloc`) reconciles the measured live delta exactly: fresh parent-on-child-source emit live is 49,628 blocks / 1,379,304 bytes across `eenvExtend` 17,653/564,896, `emitCallArgs` 13,270/238,048, `emitCtx` 2,435/233,760, `nameref` 10,822/173,152, `emitFunction` 3,822/110,704, `emitSelfJumpArgs` 734/30,696, `allocLoopVids` 524/22,224, `emitValueList` 179/4,200, `emitTuple` 179/1,432, `feenvExtend` 2/80, `prependVidToList` 2/32, `feenvLookup` 2/32, `recoverIndirectCallSig` 2/32, `emitClosurePtr` 1/8, and `emitCaptureValueList` 1/8; child emit live is 0 for every emit symbol. The registry adds temporary list mallocs and frees that net to zero live and are included in the measured totals above. No non-emit live symbol differs beyond the source delta below.
 
