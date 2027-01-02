@@ -11373,7 +11373,11 @@ def suite_rc_scratch_lifetime() -> None:
         if line.startswith("|")
     ]
     rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in table[2:]]
-    row = rows[-1]
+    matches = [i for i, item in enumerate(rows)
+               if item[0] == "compiler-lifetime-rc-scratch"]
+    require(len(matches) == 1,
+            "rc-scratch-lifetime: ledger has no unique compiler-lifetime-rc-scratch row")
+    row = rows[matches[0]]
     require(row[0] == "compiler-lifetime-rc-scratch"
             and row[1] == "compiler-lifetime-elab-structures"
             and row[2] == "2517853"
