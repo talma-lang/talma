@@ -159,9 +159,23 @@ These arcs are separate from the phase-1 feature order.
 
 - Checked bounds are in scope. Slices and arrays are bounds-checked; safe
   operations cannot read or write out of bounds. Raw pointers and `extern`
-  declarations are confined to the FFI boundary.
+  declarations are confined to the FFI boundary as target intent recorded in
+  `docs/WAIST_TRUSTED_BOUNDARY_DESIGN.md`; the current boundary is unenforced
+  and safe Talma is an audited idiom and benchmark contract. The design record
+  fixes the module marker, trusted set, public-signature rule, and staged
+  bootstrap plan.
+- The effect/capability design in `docs/WAIST_TRUSTED_BOUNDARY_DESIGN.md` uses a
+  closed atom set (`raw`/`ffi`, `io`, `alloc`, `block`, `pure`, `trap`,
+  `read`, `write`), static capability witnesses, a canonical closed row
+  algebra, module summaries, and core-IR effect labels, with the two open
+  forks for higher-order effect polymorphism and handlers/user-defined effects.
+  The waist typed IR contract and the one-time second validation backend role
+  are part of the same record. No implementation is authorized yet.
 - Typed effects, refinement types, HKTs, GADTs, and typeclasses remain deferred
-  unless a named tool requirement and a new decision bring them back.
+  unless a named tool requirement and a new decision bring them back. The
+  trusted-boundary, effect/capability, and waist design record exists; its
+  implementation waits on the explicit human bootstrap/self-hosting decision
+  and the goal's pre-extension readiness condition.
 - Unicode strings use UTF-8 scalar validation and iteration. Grapheme
   behavior remains deferred; the strings model corpus is in `arcs/strings/`.
 - WASM, direct object emission, a Talma-written assembler, and a second backend
@@ -185,6 +199,12 @@ obligations. Passing one instrument does not discharge the others.
   and RC changes use the interposer, poison, dec-below-zero, or Valgrind as
   appropriate. Performance claims follow `docs/PERFORMANCE_DISCIPLINE.md`.
 - Do not delete, skip, weaken, or loosen an existing behavioral or fault arm.
+- Boundary and effect checks are compiler checks, not source grep or regex
+  audits. Every forbidden raw form needs a compile-fail arm, the marker a
+  positive arm, and the check a fire-on-fault arm. A claim that the boundary
+  is enforced needs those arms plus the staged human bootstrap decision; until
+  then every safe-profile claim states safe Talma is an audited subset and safe
+  Rust is compiler-enforced.
 - Run `bash tests/check.sh`, the affected benchmark checks, and the relevant
   platform checks before claiming readiness. Report the commands and observed
   outputs.
@@ -322,6 +342,12 @@ preserved target definitions and k39 record.
   `pre-cleanup:arcs/compiler/ARC-CLOSURE.md`.
 - Resuming parked features: P2, GADTs, HKTs, typeclasses, typed effects, and
   refinement types need a named tool requirement and a new decision.
+- Trusted/raw boundary, effect/capability contract, waist typed IR, second
+  validation backend, recognizer removal, and float/SIMD inputs:
+  `docs/WAIST_TRUSTED_BOUNDARY_DESIGN.md` records the current-state design;
+  implementation tiers wait on the explicit human bootstrap/self-hosting
+  decision and the goal's pre-extension readiness condition. No boundary,
+  effect, waist, or float/SIMD support is implemented or enforced.
 - Deep structural recursion: the worklist and bounded-recursion contracts are
   in `arcs/prereqs/DEEP-STACK.md`.
 - Pre-application performance and the external contract: use

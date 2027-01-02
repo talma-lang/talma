@@ -196,7 +196,9 @@ are in `arcs/prereqs/OWNERSHIP-MODEL.md` and
 The collection failure contract is in `arcs/prereqs/FAILURE-CHANNEL.md`.
 Checked accessors trap under the recorded conditions; missing keys and
 membership use `Option` or `Result`; raw pointers and `extern` declarations are
-confined to the FFI boundary.
+confined to the FFI boundary as target intent recorded in
+`docs/WAIST_TRUSTED_BOUNDARY_DESIGN.md`. The current boundary is unenforced
+until the staged module marker and checked library migration land.
 
 ### Borrow-mutator convention
 
@@ -237,6 +239,93 @@ required on a trap path, dead-arm drop placement applies only to non-trap arms,
 and leak closure applies to normal-completing paths only. Revisit the policy
 only if traps become recoverable or embeddable. The root-drop design adds no
 language, compiler, or runtime change beyond the trusted base.
+
+### Trusted boundary, effect/capability, and waist design record
+
+The current-state design record is `docs/WAIST_TRUSTED_BOUNDARY_DESIGN.md`. The
+current source has no `trusted` marker, `unsafe` keyword, effect label, or
+capability check; raw pointers, pointer arithmetic, raw loads and stores,
+`addrOf`, `extern`, `malloc`/`free`, and raw builtins are available in every
+module. Safe Talma is an audited idiom and benchmark contract while safe Rust
+is compiler-enforced with `#![forbid(unsafe_code)]`. The raw profile remains
+the compiler diagnostic.
+
+The staged boundary plan in the design record uses the first-form
+`(trusted)` module marker, a trusted set of compiler, stdlib/collections
+trusted modules, and platform roots, a pointer-free public-signature rule
+with one named entry `argv` exception, checked library API migration before
+enforcement, and stages (a) accept marker with migration allowance, (b) mark
+trusted modules and migrate, (c) flip default enforcement, and (d) freeze
+`clif_A == clif_B == clif_C == current/frozen.clif` under the fixed-point
+protocol and seven-row engine gate with the new seed. Each stage requires the
+explicit human bootstrap decision.
+
+The design record also fixes the Layer 2 effect atoms (`raw`/`ffi`, `io`,
+`alloc`, `block`, `pure`, `trap`, `read`, `write`), capability witnesses, a
+canonical closed row algebra, module summaries and core-IR effect labels, the
+two open forks for higher-order effect polymorphism and handlers/user-defined
+effects, and the Layer 3 audio RT entry bound of no `alloc`, no `io`, no
+`block`, no `raw`, with traps as noreturn exits at exit 136/137.
+
+The waist typed IR contract in the design record fixes explicit scalar widths;
+checked-versus-raw memory operations with widths; calls and tail calls with
+call convention and effect summaries; noreturn traps and ordering; ADT and
+closure layout as explicit data with fields, tags, and offsets; fail-closed
+errors for unsupported constructs, layouts, or effect mismatches; and one
+canonical `TypeTable` holding types, layouts, and effect metadata.
+
+`cmp/emit` remains the Cranelift backend that lowers explicit typed core IR to
+CLIF and lowers explicit vector CLIF without auto-vectorizing. Source-level
+ownership releases in `docs/OWNERSHIP_ROOT_DROP.md` remain interim mechanisms;
+the typed waist ownership/borrow analysis between elaboration and RC/drop
+insertion above `cmp/emit` remains the destination, and ownership/RC/drop
+stays orthogonal to effects.
+
+The second validation backend in the design record is an independent
+one-time contract-completeness check on the typed waist IR, canonical
+`TypeTable`, and emit lowering table. It is not a continuous gate replacement
+and not a proof claim; the behavioral gate, output parity, fixed-point
+protocol, and seven-row engine gate stay authoritative.
+
+The design record carries the complete recognizer inventory with source
+file:line, recognized shape, current effect, interim status, and one-at-a-time
+removal tier or destination: K44 and vector fill (`waist-remove-k44`), K46
+(`waist-remove-k46`), K47 and word-literal guard path (`waist-remove-k47`),
+static-bytes/static-app (`waist-remove-static`), range-check/`ule` and masked
+byte load (`waist-remove-range-check`, `waist-remove-masked-load`), K49d/K49r
+(`waist-remove-k49d`, `waist-remove-k49r`), K49a with the one-pass decimal
+form (`waist-remove-k49a`), and K49n (`waist-remove-k49n`).
+
+Other interim items map to `waist-typed-extraction` (`bounds.talma` Term-IR
+pass and F095 `irbAnyTopGuard`), `waist-general-inline` (assembler inliner
+with `MAX_CALLEE_INSTRUCTIONS = 64` and `;@noinline`, blocked on the explicit
+human bootstrap/self-hosting decision), `waist-views-slices` (`std/view`),
+`waist-general-bulk` (`std/scan`, `std/num`), and `waist-emit-typed-trap`
+(F090). No new primitive, intrinsic, recognizer, or workload-specific helper
+enters without a named consumer and waist path.
+
+The float/SIMD extension inputs in the design record are the verified Fortran
+and C aliasing facts (non-aliasing assumption for conforming programs, with
+read-only sharing, `pointer`/`TARGET`, `EQUIVALENCE`, and C/C++ `restrict`
+exceptions; coarrays need runtime libraries; current Fortran defaults do not
+generally reassociate floating-point math).
+
+Extension prerequisites are a sound no-overlap or ownership fact or entry guard
+before vectorization, because immutable inputs alone do not prove disjointness
+and `bufSetRangeFrom` keeps its overlap guard; one entry range guard and
+trap-free inner loops as core-IR preconditions; Cranelift lowering explicit
+vector CLIF from the Talma pass without auto-vectorizing, with the existing
+`i8x16` vector fill being K44 for the `tw3-static-app` shape and slated for
+removal; default IEEE float semantics and byte-equal parity with reassociation
+only through explicit reduction or intrinsic contracts with equivalent C/Rust
+peers and never as a fast-math default; scalarized `(base, len, stride)` views
+in the waist IR if strided views are added, with the current flat contiguous
+40-byte view cell; and no coarrays or concurrency.
+
+Adding float/SIMD is not assumed neutral on the engine gate and starts only
+with the named audio RT consumer under the goal's pre-extension readiness
+condition. No boundary, effect, waist, second-backend, or float/SIMD
+implementation is authorized by the design record.
 
 ## Benchmark and measurement boundary
 
