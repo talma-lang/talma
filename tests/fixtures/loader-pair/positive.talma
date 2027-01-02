@@ -1,0 +1,48 @@
+; loader-pair-lifetime positive fixture: let bindings (single and tuple),
+; function parameters, fn-rec, match and switch binders, and a data type
+; parameter. Expected stdout is "loader pair ok\n", exit 0.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes msg "loader pair ok\n")
+(data (Box A) (MkBox (v A)))
+(data Choice (One (v i64)) (Two (v i64)))
+
+(defn addParams ((x i64) (y i64)) i64
+  (iadd x y))
+
+(defn (boxTag A) ((b (Box A))) i64
+  (match b
+    ((MkBox A v) 7)
+    (_ 0)))
+
+(defn classify ((c i64)) i64
+  (switch c
+    ((1 10) (2 20))
+    30))
+
+(defn choiceVal ((c Choice)) i64
+  (match c
+    ((One v) (iadd v 1))
+    ((Two v) (isub v 1))
+    (_ 30)))
+
+(defn main () i32
+  (let a 4
+    (let (p q) (tuple 2 3)
+      (let f (fn-rec rec ((n i64) (acc i64)) i64
+               (if (icmpEq n 0)
+                   acc
+                   (rec (isub n 1) (iadd acc n))))
+        (let r1 (addParams a p)
+          (let r2 (f 4 0)
+            (let r3 (choiceVal (one 5))
+              (let r4 (classify 2)
+                (let r5 (boxTag i64 (mkBox i64 a))
+                  (let ok (iand (icmpEq r1 6)
+                             (iand (icmpEq q 3)
+                               (iand (icmpEq r2 10)
+                                 (iand (icmpEq r3 6)
+                                   (iand (icmpEq r4 20)
+                                         (icmpEq r5 7))))))
+                    (let _ (write 1 (addrOf msg) 15)
+                      (if ok (exit 0) (exit 2)))))))))))))
