@@ -108,10 +108,15 @@ references are source-read facts at `a989c8d`.
 |---|---|---|---|---|
 | persistent ADT graph cells | `types.talma:33 Token`, `:44 Surface`, `:88 Term`, `:125 FnSig`, `:129 FnEntry`, `:133 DataEntry`, `:179 DefnEntry`, `:188 Program`, `:219 Type`, `:233 CoreType`, `:256 CallConv`; `names.talma:113 makeSList` | `Program` root, `vt` root, parse token root, and intermediate `Surface` roots; shared cells are borrowed except one declared owner | named root owner per declared root set; variant-aware root drop for graph cells | parse (`Token`), elaboration/typecheck/bounds, and emit (`Term`/`Type`/`Surface` and `vEntry` field cells) |
 | list state and final backing | `base.talma:224 listNew` (state cell and backing), `:240 listGrow` (growth frees superseded backing) | list handle stored in `Program`/`Term`/`Type`/`Surface`/`vt`/`DefnEntry`/`FnSig`/`FnEntry` fields, or a phase-local list handle | the single declared list owner; phase owner for local lists, root owner for graph lists, `vt` root owner for the `vt` list | emit for graph lists; parse for token list; loader rewrite for env lists; emit for per-function lists; `freeVtEntries` for `vt` entries |
-| residual emit and raw-scratch pairs | `emit.talma:23 cwMake`, `:40 cwWithBuf`, `:385 nameref`, `:405 namerefAdd`, `:419 collectRefs`, `:582 emitCtx`, `:630 eenvExtend`, `:677 feenvExtend`, `:718 feenvExtendLet`, `:5849 emitFunction`; `rc.talma:511 m2Decide`, `:828 borrowEnvAdd`, `:1376 litCollect`, `:1839 crwTermArgs`, `:2175 collectLambdas`, `:2309 wrapRcIncTerm`; `prelude.talma:35 externName`, `:341 lowerExpr`, `:373 lowerStringLits`; `names.talma:57 synthTagName`, `:69 synthDropName`, `:77 synthCtorName`, `:104 synthAccessorName`; `elab.talma:59 parseFnTypeForm`, `:97 scopeExtend`, `:675 buildMatchBinds`; `unroll.talma:178 substArgs`, `:294 inlineLeafCalls`, `:521 leafTableBuild`, `:682 inlineRewriteArgsScan`, `:715 inlineRewriteCasesScan`; `data.talma:218 expandVariant`, `:309 expandDataDecls`, `:625 emitTagReadTerm`; `types.talma:421 param`, `:431 caseCell`, `:478 fnTableNew`, `:658 tEnvExtend`, `:854 fnSigToFnType` | phase-local tuple cells, emit ctx/environment chains, raw arrays; graph-owned arrays are owned by the containing `Term`, `Surface`, `Type`, or list element owner | phase frame owner for local tuples/chains; owning `Term`/`Surface`/`Type`/`entry` owner for graph-owned arrays | emit for emit locals and graph-owned arrays; loader/expansion/elab/RC/types phases for local chains and return tuples |
+| residual emit and raw-scratch pairs | `emit.talma:385 nameref`, `:405 namerefAdd`, `:419 collectRefs`, `:582 emitCtx`, `:630 eenvExtend`, `:677 feenvExtend`, `:718 feenvExtendLet`, `:5849 emitFunction`; `rc.talma:511 m2Decide`, `:828 borrowEnvAdd`, `:1376 litCollect`, `:1839 crwTermArgs`, `:2175 collectLambdas`, `:2309 wrapRcIncTerm`; `prelude.talma:35 externName`, `:341 lowerExpr`, `:373 lowerStringLits`; `names.talma:57 synthTagName`, `:69 synthDropName`, `:77 synthCtorName`, `:104 synthAccessorName`; `elab.talma:59 parseFnTypeForm`, `:97 scopeExtend`, `:675 buildMatchBinds`; `unroll.talma:178 substArgs`, `:294 inlineLeafCalls`, `:521 leafTableBuild`, `:682 inlineRewriteArgsScan`, `:715 inlineRewriteCasesScan`; `data.talma:218 expandVariant`, `:309 expandDataDecls`, `:625 emitTagReadTerm`; `types.talma:421 param`, `:431 caseCell`, `:478 fnTableNew`, `:658 tEnvExtend`, `:854 fnSigToFnType` | phase-local tuple cells, emit ctx/environment chains, raw arrays; graph-owned arrays are owned by the containing `Term`, `Surface`, `Type`, or list element owner | phase frame owner for local tuples/chains; owning `Term`/`Surface`/`Type`/`entry` owner for graph-owned arrays | emit for emit locals and graph-owned arrays; loader/expansion/elab/RC/types phases for local chains and return tuples |
 | buffer state and final backing | `base.talma:14 bufNew`, `:34 bufGrow`, `:278 readAll`; `loader.talma:144 mlEncodeId`, `:156 mlMangleName`, `:461 mlBuildPath`, `:475 mlMakeLabel`; `names.talma:57-107` synthesis buffers; `rc.talma:1332 ownedTempName` | surviving buffer state cell owns final backing; name and label slices in module, `Surface`, `Term`, `vEntry`, and environment fields are borrowed views | declared buffer owner for each surviving buffer; existing root owners for output and source buffers | post-emit after all slice readers; output/source buffers at existing root cleanup after terminal write |
-| loader environment pairs | `loader.talma:1428 mlEnvAdd`, `:1484 mlTypeParamEnvList`, `:1492 mlTypeParamEnvGo`, `:195 mlPair`, `:1471 mlRewriteParams` | rewrite environment list and type-parameter environment list created during module rewrite; pair fields are unowned source slices | loader rewrite frame that owns the environment list | loader module rewrite, after last `mlRewriteExpr` and type-parameter lookup, before `mlLoadProgram` returns |
+| loader environment pairs | `loader.talma:1428 mlEnvAdd`, `:1484 mlTypeParamEnvList`, `:1492 mlTypeParamEnvGo`, `:195 mlPair`, `:1471 mlRewriteParams`, `:1418 mlPushCopy` | pair cells are created once and copied by reference into each `mlPushCopy` environment list; the same list handle can serve as value and type environment; pair fields are unowned source slices | module-rewrite pair owner registry records each pair allocation once (stage 1); stage 7 list owner registry records each list state cell once by handle value | loader module rewrite, after last value/type environment lookup, before `mlLoadProgram` returns |
 | `main` | recorded `main` bucket 1 block / 32 bytes; `compiler.talma:18 main` has no direct `malloc` call in source-read | declared persistent process root with bound 1 block / 32 bytes | process owner; no release planned in this design | process exit; per-cycle growth excludes this 1 block / 32 bytes |
+
+The 32-byte code-writer cell allocated at `emit.talma:23 cwMake` is already
+released by `emit.talma:70 cwRelease` called at `compiler.talma:109`. It is an
+existing root-cleanup owner and is not in the remaining residual class or any
+release stage.
 
 The declared persistent heap root set for the fixed probe is the recorded
 `main` class with bound 1 block / 32 bytes per process and per multi-compile
@@ -127,13 +132,17 @@ at `diag.talma:11` and stack or read-only data, is outside the libc interposer
 record and is not a heap root.
 
 The `loader` class in the table covers only `mlEnvAdd`/`mlTypeParamEnvGo`
-environment pair cells. Loader module records, context records, mapping
-entries, root and include-dir pairs, stored export/extern tuple cells, and the
-stored loader list state and backing have existing release sites at
-`loader.talma:2278 mlReleaseStoredRecords`, `:2399 mlReleaseAllocRecords`,
-`:2336 mlFreeModuleAllocRecordsGo`, `:2377 mlFreeContextRecord`, `:2354
-mlFreeRootPairsGo`, and `:2315 mlFreeLocalPairsList`. They contribute zero
-live blocks at exit in the recorded attribution.
+environment pair cells. Their environment list state and backing stay in the
+list class and stage 7; stage 1 frees pair cells only and does not free list
+state or backing.
+
+Loader module records, context records, mapping entries, root and include-dir
+pairs, stored export/extern tuple cells, and the stored loader list state and
+backing have existing release sites at `loader.talma:2278 mlReleaseStoredRecords`,
+`:2399 mlReleaseAllocRecords`, `:2336 mlFreeModuleAllocRecordsGo`,
+`:2377 mlFreeContextRecord`, `:2354 mlFreeRootPairsGo`, and
+`:2315 mlFreeLocalPairsList`. They contribute zero live blocks at exit in the
+recorded attribution.
 
 The recorded probe residual of 695 blocks / 18,176 bytes has no internal
 split in the dispatch partition. The recorded sub-buckets below split it by
@@ -173,7 +182,10 @@ is used after free.
   are handles owned by their own classes, not by the list. `listGrow` frees the
   superseded backing after copying and updating the state cell
   (`base.talma:240`). Any alias or element view into the old backing is stale
-  after growth or final release.
+  after growth or final release. A list handle copied by value, including a
+  list used as both value and type-parameter environment, is one allocation;
+  the list owner registry records each state cell once by handle value and
+  frees each backing and state cell once without reading or freeing elements.
 - Buffer handle rule: the owner holds the buffer state cell, and the state
   cell owns the final backing block. A slice `(ptr, len)` stored in a module,
   `Surface`, `Term`, `vEntry`, or environment field is a borrowed view of that
@@ -186,9 +198,11 @@ is used after free.
   typed owned field in `types.talma`, and borrowed handles when the field is a
   raw `i64` copy. Shared `Type` cells, `Surface` field cells referenced by
   both a forms tree and `vEntry.fields`, and `Term` handles copied by rewrite
-  passes are borrows except for the one declared owner. Leaf ADT cells are
-  released before full graph root drop, and parent slots are not dereferenced
-  after their leaf child is released.
+  passes are borrows except for the one declared owner. An eligible leaf ADT
+  cell has no typed ADT child field and no raw array or list field that owns
+  child handles or arrays; eligible leaf variants are enumerated under stage 5.
+  Leaf ADT cells are released before full graph root drop, and parent slots are
+  not dereferenced after their leaf child is released.
 - Module and `Surface` slice rule: module label, encoded-id, mangled-name,
   namespace, export, and type-name slices are borrowed views into source
   buffers, argv, or loader and synthesis buffer backings. No code frees a
@@ -205,6 +219,16 @@ is used after free.
   (`types.talma:658`), and `borrowEnvAdd` (`rc.talma:828`) own only their
   chain cells; their parent pointers, name slices, and `Type` handles are
   borrowed.
+- Loader environment pair rule: `mlEnvAdd` creates one fresh pair with
+  `mlPair` and calls `mlPushCopy env (mlPair ...)`, and `mlPushCopyGo` copies
+  existing pair handles by reference into the new list (`loader.talma:1418-1433`).
+  A pair cell can appear in several descendant env lists, and one list handle
+  can serve as both value and type-parameter environment. Pair cells are owned
+  by one module-rewrite pair owner registry that records each allocation once;
+  copied lists hold borrowed handles. Stage 1 frees each pair cell once from
+  that registry, never by walking copied lists. Environment list state and
+  backing cells belong to stage 7 and are recorded once by handle value in the
+  list owner registry, then released without reading or freeing elements.
 - Raw array rule: args arrays, cases arrays, `param` tuples, `caseCell`
   tuples, and Type-only arrays created by `crwTermArgs`, `substArgs`,
   `buildMatchBinds`, `parseFnTypeForm`, `fnSigToFnType`, `emitTagReadTerm`,
@@ -212,7 +236,9 @@ is used after free.
   or list element owner when stored in a graph field. Their elements are
   borrowed or owned by their declared element owner; the array owner frees
   the array once after all readers finish and does not free borrowed
-  elements through it.
+  elements through it. Stage 6 looks up each child handle from a raw array or
+  list in the pre-release class/owner registry and never dereferences a leaf
+  cell already freed in stage 5.
 
 ## Release order and phase boundaries
 
@@ -222,7 +248,7 @@ slice-lifetime rule above.
 
 | phase | source-read boundary | permitted release point for each class |
 |---|---|---|
-| load | `mlLoadProgram` (`compiler.talma:22`); per-module `tokenize` (`lexer.talma:313`), `parseUnit` (`parser.talma:152`), module rewrite (`loader.talma:1428`, `:1492`); loader record cleanup at `loader.talma:2278`, `:2399` before return | loader env pair cells and their environment list state/backing after the last rewrite lookup; parse token cells after `parseUnit`; stored loader records at existing loader cleanup |
+| load | `mlLoadProgram` (`compiler.talma:22`); per-module `tokenize` (`lexer.talma:313`), `parseUnit` (`parser.talma:152`), module rewrite (`loader.talma:1428`, `:1492`); loader record cleanup at `loader.talma:2278`, `:2399` before return | loader env pair cells once through the module-rewrite pair owner registry and environment list state/backing once through the stage 7 list owner registry, after the last value/type lookup and before `mlLoadProgram` returns; parse token cells after `parseUnit`; stored loader records at existing loader cleanup |
 | expansion, lowering, and prelude | `monoForms`, `expandDataDecls` (`data.talma:309`), `lowerStringLits` (`prelude.talma:373`), prelude injection, `appendDropWalkers` | phase-local return tuples and chains after their last read; synthesis buffer state and backing stay live while their slices are stored in `Surface`/`Term` fields; `vEntry` records stay live until `freeVtEntries` |
 | elaboration and RC | `elaborate` (`elab.talma:1027`), `unrollDefns`, `captureRewriteDefns` (`rc.talma:13`), `inlineLeafCalls` (`unroll.talma:294`), `liftLambdas`; borrow-sig table freed at `rc.talma:34` | phase-local scope, type-environment, borrow-environment, and return-pair cells after their last read; graph-owned arrays stay with their containing graph cell; `borrowEnvAdd` cells released at the end of the RC frame that created them |
 | typecheck | `typeCheck` (`typecheck.talma:14`) | type-check `tEnv` chain cells after the body walk returns; graph-owned `Type` cells stay in the graph |
@@ -240,13 +266,21 @@ Ordering constraints are stated explicitly:
 2. List backings are released after all readers of list contents. A list
    backing used during graph root traversal stays live until the traversal has
    read its element handles; freeing a list backing does not free element
-   cells and does not dereference stale element handles after release.
-3. Leaf ADT cells are released after their last reader and before full graph
-   root drop. The full root drop uses variant-aware ownership classification
-   and does not read a freed leaf cell to determine its tag or fields.
+   cells and does not dereference stale element handles after release. Shared
+   list handles are deduplicated by state-cell value in the list owner registry
+   so each state cell and final backing is freed once.
+3. Before any leaf release, a class/owner registry keyed by handle value is
+   built while all graph cells are live; it records whether each cell is an
+   eligible leaf or an interior cell and which reference owns release. Stage 5
+   frees only eligible leaf cells after their last reader and before full graph
+   root drop. Stage 6 consults the registry to skip freed leaf handles without
+   reading or dereferencing them; it never calls tag or field accessors on a
+   freed cell.
 4. Graph-owned raw arrays and `param`/`caseCell` tuples are released once by
    their containing cell or list element owner after graph readers finish and
-   before the owning cell is freed.
+   before the owning cell is freed. Stage 6 reads child handles from those
+   arrays while the array is live and skips entries the registry records as
+   leaf-freed or already freed without dereferencing the child cell.
 5. The existing root sequence `mlFreeOutputBuffer`, `cwRelease`,
    `mlFreeSourceBuffers`, `freeVtEntries` is preserved. Source-read
    `cwRelease` frees only the 32-byte coder-writer cell and does not read the
@@ -303,7 +337,7 @@ that machinery. This record adds no GC, arena, runtime, or language change.
 The fixed human decision for trap paths is recorded here. Traps are noreturn
 process exits: generated `exit 136` / `exit 137` traps and fatal diagnostics
 (`diag.talma:44 lexDie` and `:59 mlDie` call `exit 1` in source-read; emitted
-trap blocks come from the `cwcTrap` path at `emit.talma:377`). No owned-token
+trap blocks come from the `cwcTrap` path at `emit.talma:378`). No owned-token
 drop is required on a trap path, and tokens live at halt are not a leak
 because the process terminates.
 
@@ -343,25 +377,35 @@ by its expected observable, rather than only by a compile failure.
 
 | stage | classes and ownership sites | release owner and phase boundary | preconditions | derived projection (fixed probe / self / per-cycle) |
 |---:|---|---|---|---|
-| 1 | loader environment pairs: `loader.talma:1428 mlEnvAdd`, `:1492 mlTypeParamEnvGo`, `:195 mlPair`, `:1471 mlRewriteParams`, `:1484 mlTypeParamEnvList`; pair cells plus the rewrite environment list state and backing they own | loader rewrite frame; after last `mlRewriteExpr` and `mlTypeParamEnvList` lookup, before `mlLoadProgram` returns | pair fields are unowned source slices and are not freed; no pair handle escapes into returned forms, `Surface`, `Term`, or `Program`; env list state/backing owner is the same frame | probe removes 52 blocks / 832 bytes; per-cycle removes 52 / 832; self recorded class removes 13,046 / 208,736 (derived from recorded buckets) |
-| 2 | emit phase-local structures: `emit.talma:23 cwMake`, `:40 cwWithBuf`, `:385 nameref`, `:405 namerefAdd`, `:419 collectRefs`, `:582 emitCtx`, `:630 eenvExtend`, `:677 feenvExtend`, `:718 feenvExtendLet`, `:5849 emitFunction`; recorded #125 emit residual env/ctx, nameref, transient arrays, tiny lookup pairs, structural tuples, `k49aEmitFastRoot`; per-function `fnRefs`/`dataRefs`/`paramSigs` list state and backing | emit owner; after each `emitFunction` body emit and after `emitProgram` last read; before root cleanup | borrowed `Term`/`Type`/`FnSig` pointees are not freed; output buffer and coder-writer cell retain their own owners; no emit handle escapes into `Program`; list backing freed only after last list read | probe derived removal 247 blocks / 7,056 bytes (recorded #125 emit residual; not freshly measured at `a989c8d`); per-cycle same 247 / 7,056; self recorded removal 49,429 / 1,369,512 (recorded #125 child residual) |
+| 1 | loader environment pair cells: `loader.talma:1428 mlEnvAdd`, `:1492 mlTypeParamEnvGo`, `:195 mlPair`, `:1471 mlRewriteParams`, `:1484 mlTypeParamEnvList`; pair cells only, not list state/backing | module-rewrite pair owner registry records each pair allocation once; releases pair cells once after last value/type environment lookup and before `mlLoadProgram` returns | pair fields are unowned source slices and are not freed; no pair handle escapes into returned forms, `Surface`, `Term`, or `Program`; copied env lists hold borrowed pair handles and release never walks copied lists; env list state/backing is owned only by stage 7 | probe removes 52 blocks / 832 bytes (52 sixteen-byte pair cells); per-cycle removes 52 / 832; self recorded class removes 13,046 / 208,736 pair cells (derived from recorded buckets) |
+| 2 | emit phase-local structures: `emit.talma:385 nameref`, `:405 namerefAdd`, `:419 collectRefs`, `:582 emitCtx`, `:630 eenvExtend`, `:677 feenvExtend`, `:718 feenvExtendLet`, `:5849 emitFunction`; recorded #125 emit residual env/ctx, nameref, transient arrays, tiny lookup pairs, structural tuples, `k49aEmitFastRoot`; per-function `fnRefs`/`dataRefs`/`paramSigs` list state and backing. The `emit.talma:23 cwMake` coder-writer cell is listed for provenance only and is not released by this stage; `emit.talma:70 cwRelease` at `compiler.talma:109` owns it | emit owner; after each `emitFunction` body emit and after `emitProgram` last read; before root cleanup | borrowed `Term`/`Type`/`FnSig` pointees are not freed; output buffer and coder-writer cell retain their existing owners and are not freed again; no emit handle escapes into `Program`; list backing freed only after last list read | probe derived removal 247 blocks / 7,056 bytes (recorded #125 emit residual; excludes the coder-writer cell; not freshly measured at `a989c8d`); per-cycle same 247 / 7,056; self recorded removal 49,429 / 1,369,512 (recorded #125 child residual) |
 | 3 | other phase-local raw scratch: `elab.talma:97 scopeExtend`, `types.talma:658 tEnvExtend`, `rc.talma:828 borrowEnvAdd`, `prelude.talma:373 lowerStringLits` final return pair, `names.talma:57-104` synthesis tuple cells, `data.talma:309 expandDataDecls` return tuples, `rc.talma:1331-1339 ownedTempName`/`ownedTempEntry` tuples | phase owner of the frame that created each chain or tuple; at the end of that phase after last read | chain/tuple cells are not stored in returned `Program`, `vt`, `Surface`, or `Term` fields; name slices remain owned by surviving buffers; synthesis buffers stay live for later readers; parent/name/type references are borrowed | probe derived removal 227 blocks / 6,632 bytes from recorded sub-buckets (scope 75/1,800; `tEnvExtend` 150/4,800; `lowerStringLits` 1/16; `expandDataDecls` 1/16); per-cycle same; self recorded removal 90,130 blocks / 2,009,576 bytes from recorded buckets (`scopeExtend` 13,586/326,064; `tEnvExtend` 28,492/911,744; `borrowEnvAdd` 259/6,216; names 47,618/761,888; owned-temp 108/2,592; data expand 67/1,072) |
 | 4 | buffer state and final backing: `base.talma:14 bufNew`, `:34 bufGrow`; `loader.talma:144 mlEncodeId`, `:156 mlMangleName`, `:461 mlBuildPath`, `:475 mlMakeLabel`; `names.talma:57-107` synthesis buffers; `rc.talma:1332 ownedTempName`; existing output and source buffer owners remain at their current sites | declared buffer owner per surviving buffer; after emit and all slice readers, before `Surface`/`Term` teardown; output and source buffers at existing `mlFreeOutputBuffer`/`mlFreeSourceBuffers` order | every slice reader has finished; no buffer is freed through a slice or borrowed handle; no module or `Surface` teardown reads a slice after free; owner retains the state cell handle until release; `bufGrow` old-backing free preserved | probe removes 56 blocks / 2,144 bytes; per-cycle removes 56 / 2,144; self recorded removal 101,534 / 4,406,976 (recorded bucket) |
-| 5 | leaf ADT cells: leaf `Token`, `Surface`, `Term`, `Type`, `CoreType`, `CallConv`, and `DataEntry` cells allocated by `types.talma:33-256` constructors, with leaf classes determined by variant fields; parse token leaves owned by the parse token root | declared root owner per leaf class; token leaves after `parseUnit`; graph leaf cells after emit and after buffer last reads; before stage 6 full graph root drop | leaf cell has no owned child ADT field; shared leaf cells have one declared owner and other references are borrows; parent slots are not dereferenced after leaf free; full root drop classifies ownership by variant without reading freed leaf cells | probe removes the leaf subset of the 5,584 / 204,912 ADT bucket; the leaf/non-leaf split is not freshly measured at `a989c8d`; stage 5 plus stage 6 combined remove the entire 5,584 / 204,912 ADT bucket; per-cycle same share as probe; self stage 5 plus stage 6 combined remove the recorded ADT bucket 719,094 / 28,059,896 |
-| 6 | remaining ADT graph cells and graph-owned raw scratch: remaining `Token`, `Surface`, `Term`, `Type`, `CoreType`, `CallConv`, `FnSig`, `FnEntry`, `DataEntry`, `DefnEntry`, and `Program` cells; `rc.talma:1839 crwTermArgs`, `unroll.talma:178 substArgs`, `:682 inlineRewriteArgsScan`, `:715 inlineRewriteCasesScan`, `elab.talma:59 parseFnTypeForm`, `:675 buildMatchBinds`, `data.talma:625 emitTagReadTerm` arrays/tuples, `types.talma:421 param`, `:431 caseCell`, `:854 fnSigToFnType` arrays/tuples, and other graph-owned raw scratch | root owner of `Program`, `vt`, and the declared leaf/interior owner table; after emit, buffer release, and leaf release; before list state/backing release | every graph reader has finished; variant-aware traversal frees each interior cell and attached raw array once; borrowed leaf handles are not freed or dereferenced; shared cells have one owner; list backings used for traversal stay live; existing `freeVtEntries` release of `vEntry` cells is preserved | probe derived removal of non-leaf ADT share plus 221 blocks / 4,488 bytes graph-owned raw scratch (frontier residual 695/18,176 minus recorded 247/7,056 emit and 227/6,632 phase-local shares); recorded sub-buckets sum 221/4,512, 24 bytes higher; stage 5 plus 6 combined probe removal 5,805 blocks / 209,400 bytes; per-cycle same share as probe; self removes remaining ADT share plus recorded graph-owned raw sub-buckets listing 22,742 blocks / 447,680 bytes (derived recorded sum; `crwTermArgs` self value not recorded), with stage 5 plus 6 combined recorded removal 741,836 / 28,507,576 |
-| 7 | list state and final backing: `base.talma:224 listNew`, `:240 listGrow`; phase-local token list, loader env lists after stage 1 pair free, per-function emit lists after stage 2, transform lists; graph-owned lists in `Program`, `Term`, `Type`, `Surface`, `vt`, `FnEntry`, `FnSig`, `DefnEntry`; `vt` list state and backing after `freeVtEntries` | single declared list owner per list; phase-local lists at their phase end after last read; graph-owned lists after stage 6 root traversal has read elements; `vt` list after `freeVtEntries`; backing then state cell | all element readers have finished; element cells are owned by stages 1, 2, 5, 6 or separate declared owners and are not freed through the list; no list element is dereferenced after its cell is freed; final backing freed once and state cell freed once; existing `listGrow` old-backing free preserved | probe removes 2,708 blocks / 96,296 bytes; per-cycle removes 2,708 / 96,296; self recorded removal 372,294 / 14,527,056 (recorded bucket) |
+| 5 | leaf ADT cells only from the eligible variants: all `Token` variants; `Surface` `SInt`, `SIdent`, `SString`, `SByteList`; `Term` `TLitInt`, `TVar`, `TAddrOf`, `TFnRef`; `Type` `DataType`; all `CoreType` variants; all `CallConv` variants; `DataEntry`. Excluded as non-leaf because they hold typed ADT child fields or raw array/list fields: `Surface SList`; `Term TLet`, `TIf`, `TCall`, `TTailCall`, `TSwitch`, `TTuple`, `TGetField`, `TBuiltin`, `TCallIndirect`, `TTailCallIndirect`, `TLambda`; `Type Prim`, `Type FnType`; `FnSig`, `FnEntry`, `DefnEntry`, `Program` | token leaves owned by the parse token root and freed after `parseUnit`; graph leaf cells owned by declared root owners and a class/owner registry keyed by handle built while all reachable graph cells are live; graph leaf release after emit and buffer last reads, before stage 6 full graph root drop | an eligible leaf has no typed ADT child field and no raw array or list field that owns child handles or arrays; shared leaf cells have one registry owner and other references are borrows; stage 6 skips freed leaf handles by registry lookup without dereferencing them; graph registry stays live through stage 6 and is freed in stage 6 | probe removes only the eligible leaf subset of the 5,584 / 204,912 ADT bucket; the leaf/interior split is not freshly measured at `a989c8d`, so stage 5 projection is bounded at most 5,584 / 204,912 and stage 5 plus stage 6 combined remove the entire bucket with no double count; per-cycle same combined share; self stage 5 plus stage 6 combined remove the recorded ADT bucket 719,094 / 28,059,896 |
+| 6 | remaining non-leaf ADT graph cells and graph-owned raw scratch: the excluded variants listed in stage 5 (`Surface SList`; `Term TLet`, `TIf`, `TCall`, `TTailCall`, `TSwitch`, `TTuple`, `TGetField`, `TBuiltin`, `TCallIndirect`, `TTailCallIndirect`, `TLambda`; `Type Prim`, `Type FnType`; `FnSig`, `FnEntry`, `DefnEntry`, `Program`) plus any reachable leaf cell not released in stage 5; `rc.talma:1839 crwTermArgs`, `unroll.talma:178 substArgs`, `:682 inlineRewriteArgsScan`, `:715 inlineRewriteCasesScan`, `elab.talma:59 parseFnTypeForm`, `:675 buildMatchBinds`, `data.talma:625 emitTagReadTerm` arrays/tuples, `types.talma:421 param`, `:431 caseCell`, `:854 fnSigToFnType` arrays/tuples, and other graph-owned raw scratch | root owner of `Program`, `vt`, and the class/owner registry built before stage 5; after emit, buffer release, and stage 5 leaf release; before stage 7 list state/backing release | every graph reader has finished; registry lookup by handle value skips stage 5 freed leaf handles and already-freed shared cells without reading or dereferencing them; traversal frees each remaining interior cell and attached raw array once; borrowed handles are not freed; list backings used for traversal stay live; existing `freeVtEntries` release of `vEntry` cells is preserved; registry is freed within this stage | stage 6 removes the complementary non-leaf share of the 5,584 / 204,912 ADT bucket plus 221 blocks / 4,488 bytes graph-owned raw scratch (frontier residual 695/18,176 minus recorded 247/7,056 emit and 227/6,632 phase-local shares); recorded sub-buckets sum 221/4,512, 24 bytes higher; stage 5 plus 6 combined probe removal is 5,805 blocks / 209,400 bytes with no double count; per-cycle same combined share; self stage 6 removes the complementary ADT share plus recorded graph-owned raw sub-buckets listing 22,742 blocks / 447,680 bytes (derived recorded sum; `crwTermArgs` self value not recorded), with stage 5 plus 6 combined recorded removal 741,836 / 28,507,576 |
+| 7 | list state and final backing only: `base.talma:224 listNew`, `:240 listGrow`; phase-local token list, loader env list state/backing from the module-rewrite list owner registry (pair cells freed in stage 1; each shared list handle recorded once by value, including a list used as both value and type environment), per-function emit lists after stage 2, transform lists; graph-owned lists in `Program`, `Term`, `Type`, `Surface`, `vt`, `FnEntry`, `FnSig`, `DefnEntry`; `vt` list after `freeVtEntries` | single declared list owner per list; list owner registry keyed by state-cell handle records each list allocation once; phase-local lists at their phase end after last read; loader env list state/backing at end of module rewrite after stage 1 pair free and before `mlLoadProgram` returns; graph-owned lists after stage 6 root traversal has read elements; `vt` list after `freeVtEntries`; backing then state cell | all element readers have finished; element cells are owned by stages 1, 2, 5, 6 or separate declared owners and are not freed through the list; each shared list state cell appears once in the registry; no list element is dereferenced or freed by stage 7; final backing freed once and state cell freed once; existing `listGrow` old-backing free preserved | probe removes 2,708 blocks / 96,296 bytes (includes loader env list state/backing, not double-counted in stage 1); per-cycle removes 2,708 / 96,296; self recorded removal 372,294 / 14,527,056 (recorded bucket) |
 
 Stage 5 leaf release and stage 6 full graph root drop are separate tiers
-because leaf cells can be freed after their last readers without traversing
-interior cells, while interior cells need a variant-aware root walk that also
-owns attached raw arrays and shared-cell classification. Stage 7 list
-state/backing release is a separate tier because graph traversal must read
-list element handles before the backing is freed, and phase-local lists need
-release hooks at their own phase boundaries.
+because eligible leaf cells have no typed ADT child field and no raw array or
+list field, while interior cells need a variant-aware root walk that also owns
+attached raw arrays and shared-cell classification. Both stages use one
+class/owner registry keyed by handle value, built while all reachable graph
+cells are live before stage 5 release. The registry records class and owner,
+marks freed handles, and lets stage 6 skip stage 5 freed leaves without
+dereferencing them.
 
-A stage tier may implement only its listed class and owner sites. If it
-requires a handle registry, the registry uses existing `list` and
-`malloc`/`free` source mechanisms and adds no language or runtime primitive.
+Stage 1 and stage 7 are aligned by class: stage 1 owns only loader env pair
+cells through the module-rewrite pair registry, and stage 7 owns only list
+state/backing through the list owner registry. Stage 7 list state/backing
+release is a separate tier because graph traversal must read list element
+handles before the backing is freed, and phase-local lists need release hooks
+at their own phase boundaries.
+
+A stage tier may implement only its listed class and owner sites. The pair,
+list, and class/owner registries use existing `list` and `malloc`/`free`
+source mechanisms and add no language or runtime primitive; each registry is
+bounded to its phase or release stage and is measured and freed in that
+stage.
 
 Every stage also has these fire-on-fault requirements stated explicitly:
 
@@ -395,6 +439,18 @@ projection.
 | 4 | 56 / 2,144 | 8,514 / 305,728 | 56 / 2,144 | 8,513 / 305,696 | 101,534 / 4,406,976 | 1,126,866 / 43,279,592 |
 | 5 plus 6 | 5,805 / 209,400 | 2,709 / 96,328 | 5,805 / 209,400 | 2,708 / 96,296 | 741,836 / 28,507,576 | 385,030 / 14,772,016 |
 | 7 | 2,708 / 96,296 | 1 / 32 | 2,708 / 96,296 | 0 / 0 | 372,294 / 14,527,056 | 12,736 / 244,960 |
+
+Stage 5 and stage 6 projections are combined because the recorded frontier
+partition does not split the ADT bucket into eligible leaf and non-leaf cells.
+Stage 5 removes only the eligible leaf subset; stage 6 removes the
+complementary non-leaf subset plus 221 blocks / 4,488 bytes graph-owned raw
+scratch.
+
+The two stages together remove 5,805 blocks / 209,400 bytes on the probe per
+the combined row. A stage 5 implementation tier measures its own leaf/interior
+split before claiming a separate numeric removal; stage 6 must not free a leaf
+cell already freed by stage 5, and the combined projection is not credited
+twice.
 
 The cumulative probe projection after stage 7 is the declared `main` root 1
 block / 32 bytes, and the cumulative per-cycle projection is 0 blocks / 0
