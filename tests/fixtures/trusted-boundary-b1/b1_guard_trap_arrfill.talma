@@ -1,0 +1,12 @@
+(trusted)
+(use "std/array")
+(extern "exit" ((code i32)) noreturn)
+(extern "mmap" ((addr ptr) (len i64) (prot i32) (flags i32) (fd i32) (off i64)) ptr)
+(extern "mprotect" ((addr ptr) (len i64) (prot i32)) i32)
+(defn main () i32
+  (let base (mmap 0 8192 3 34 -1 0)
+    (let _ (mprotect (iadd base 4096) 4096 0)
+      (let adata (iadd base 4088)
+        (let arr (mkArray 0 1 adata)
+          (let r (arrFill arr 2 5)
+            0))))))

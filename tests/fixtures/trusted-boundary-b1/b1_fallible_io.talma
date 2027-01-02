@@ -1,0 +1,113 @@
+;
+; Pointer-free collections std/fallible IO wrappers.
+(use "std/fallible")
+(use "std/buffer")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+
+(defn fail ((c i32)) i32
+  (let _ (bufNewFilled -1 0)
+    c))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (fail 1)))
+
+(defn mustLt ((a i64) (b i64)) i32
+  (if (icmpLt a b) 0 (fail 2)))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptI64 ((r (Result (Option i64) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option i64) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some i64 v) (iadd 1000 v))
+            ((None i64) -1)
+            (_ -197))))
+      ((Err (Option i64) Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptString ((r (Result (Option String) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option String) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some String s) (iadd 1000 (stringLen s)))
+            ((None String) -1)
+            (_ -197))))
+      ((Err (Option String) Error e) (errCode e))
+      (_ -198))))
+
+(defn allByte ((b Buffer) (off i64) (n i64) (v i64)) i64
+  (if (icmpGe off n) 1
+    (if (icmpEq (bufByte b off) v) (allByte b (iadd off 1) n v) 0)))
+
+(defn main () i32
+  (let pth (bufFromString "sub.txt")
+    (let out (bufNewFilled 8 90)
+      (let _ (mustEq (resI64 (openReadBufferR pth 20)) -101)
+        (let badPath (bufNewFilled 3 0)
+          (let _ (bufSetByte badPath 0 97)
+            (let _ (bufSetByte badPath 1 0)
+              (let _ (bufSetByte badPath 2 98)
+                (let _ (mustEq (resI64 (openReadBufferR badPath 3)) -102)
+                  (let big (bufNewFilled 4096 97)
+                    (let _ (mustEq (resI64 (openReadBufferR big 4096)) -105)
+                      (let fd (resI64 (openReadBufferR pth 7))
+                        (let _ (mustLt 0 fd)
+                          (let _ (mustEq (resI64 (readOnceBufferR fd out 8)) 3)
+                            (let _ (mustEq (bufByte out 0) 97)
+                              (let _ (mustEq (bufByte out 2) 99)
+                                (let _ (mustEq (resI64 (closeFdR fd)) 0)
+                                  (let wpath (bufFromString "wout.txt")
+                                    (let wfd (resI64 (openCreateBufferR wpath 8))
+                                      (let _ (mustLt 0 wfd)
+                                        (let _ (mustEq (resI64 (bufWriteAllR wfd out 0 0)) 0)
+                                          (let _ (mustEq (resI64 (bufWriteAllR wfd out 0 3)) 0)
+                                            (let _ (mustEq (resI64 (bufWriteAllR wfd out 0 9)) -104)
+                                              (let _ (mustEq (resI64 (bufWriteAllR -1 out 0 1)) -103)
+                                                (let _ (mustEq (resI64 (bufWriteAllR 1 out 0 9)) -104)
+                                                  (let _ (mustEq (resI64 (closeFdR wfd)) 0)
+                                                    (let _ (mustLt (resI64 (bufWriteAllR wfd out 0 1)) -1000)
+                                                      (let afd (resI64 (openAppendBufferR wpath 8))
+                                                        (let _ (mustLt 0 afd)
+                                                          (let _ (mustEq (resI64 (bufWriteAllR afd out 0 2)) 0)
+                                                            (let _ (mustEq (resI64 (closeFdR afd)) 0)
+                                                              (let rfd (resI64 (openReadBufferR wpath 8))
+                                                                (let _ (mustLt 0 rfd)
+                                                                  (let _ (mustEq (resI64 (readOnceBufferR rfd out 8)) 5)
+                                                                    (let _ (mustEq (resI64 (closeFdR rfd)) 0)
+                                                                      (let missing (bufFromString "no-such-b1")
+                                                                        (let _ (mustLt (resI64 (openReadBufferR missing 10)) -1000)
+                                                                          (let _ (mustEq (resI64 (openCreateBufferR missing 11)) -101)
+                                                                            (let _ (mustEq (resI64 (openAppendBufferR missing 11)) -101)
+                                                                              (let _ (mustLt (resI64 (openReadBufferR missing 10)) -1000)
+                                                                                (let f0 (bufFree pth)
+                                                                                  (let f1 (bufFree out)
+                                                                                    (let f2 (bufFree badPath)
+                                                                                      (let f3 (bufFree big)
+                                                                                        (let f4 (bufFree wpath)
+                                                                                          (let f5 (bufFree missing)
+                                                                                            0))))))))))))))))))))))))))))))))))))))))))))))

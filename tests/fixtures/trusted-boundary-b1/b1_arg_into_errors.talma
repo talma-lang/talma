@@ -1,0 +1,43 @@
+; argIntoBuffer error mapping.
+(use "std/args")
+(use "std/buffer")
+(use "std/result")
+(use "std/error")
+
+(defn fail ((c i32)) i32
+  (let _ (bufNewFilled -1 0)
+    c))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (fail 1)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let b (bufNewFilled 8 90)
+    (let _ (mustEq (resI64 (argIntoBuffer argc argv 99 b 8)) -104)
+      (let _ (mustEq (resI64 (argIntoBuffer argc argv -1 b 8)) -104)
+        (let _ (mustEq (resI64 (argIntoBuffer argc argv 1 b -1)) -101)
+          (let _ (mustEq (resI64 (argIntoBuffer argc argv 1 b 9)) -101)
+            (let _ (mustEq (resI64 (argIntoBuffer argc argv 1 b 3)) -105)
+              (let _ (mustEq (bufByte b 0) 90)
+                (let f (bufFree b)
+                  0)))))))))

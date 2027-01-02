@@ -1,5 +1,6 @@
 ; json_filter safe peer: std/buffer JSON generation and fixture-local parser,
-; std/array filter state, std/args parsing, std/buffer formatting, std/io output.
+; std/array filter state, std/args checked entry parsing, std/buffer
+; formatting, std/io output; no raw forms or pointer types outside main argv.
 (use "std/args")
 (use "std/array")
 (use "std/buffer")
@@ -8,23 +9,6 @@
 (use "std/result")
 (use "std/error")
 
-(bytes argbuf "................................................................")
-(bytes outbuf "................................................................................................................................................................................................................................................................")
-(bytes fragAll ",\0{\"id\":\0,\"score\":\0,\"tag\":\"t\\\"\0\\u0030\"\0,\"nest\":{\"x\":\0,\"y\":\0}}\0,\"tag\":\"\0[\0")
-
-(defn copyOut ((b Buffer) (out ptr) (cap i64)) i64
-  (match (bufToBytes b out cap)
-    ((Ok i64 Error v) v)
-    (_ -1)))
-
-(defn parseSize ((argc i32) (argv ptr)) i64
-  (let n (argInto argc argv 1 (addrOf argbuf) 63)
-    (if (icmpLt n 0) -1
-      (let b (bufAppendBytes (bufNew 64) (addrOf argbuf) n)
-        (let v (numParseI64Trap b 0 n)
-          (let f (bufFree b)
-            v))))))
-
 (defn appFragGo ((j Buffer) (f Buffer) (pos i64) (off i64) (n i64)) i64
   (if (icmpLt n 1)
       pos
@@ -32,17 +16,17 @@
         (iadd pos n))))
 
 (defn emitOut ((count i64) (acc i64)) i32
-  (let outb (mkBuffer 128 128 (mkBufferData (bufNew 128)))
+  (let outb (bufNewFilled 128 0)
     (let p1 (numFormatI64 outb 0 count)
       (let _ (bufPutByte outb p1 32)
         (let pa (iadd p1 1)
           (let p2 (numFormatI64 outb pa acc)
             (let _ (bufPutByte outb p2 10)
               (let flen (iadd p2 1)
-                (let v (copyOut outb (addrOf outbuf) 128)
-                  (let w (writeAll 1 (addrOf outbuf) flen)
-                    (let f (bufFree outb)
-                      (if (iand (icmpGe v flen) (iand (icmpEq w 0) (icmpEq f 0))) 0 1))))))))))))
+                (let wr (bufWriteAll 1 outb 0 flen)
+                  (let f (bufFree outb)
+                    (let ok (match wr ((Ok i64 Error _) 0) (_ 1))
+                      (if (iand (icmpEq ok 0) (icmpEq f 0)) 0 1))))))))))))
 
 (defn genGo ((j Buffer) (f Buffer) (m i64) (i i64) (pos i64)) i64
   (if (icmpGe i m)
@@ -180,7 +164,7 @@
     (let genLen (genGo j f m 0 1)
       (let _ (bufPutByte j genLen 93)
         (let glen (iadd genLen 1)
-          (let st (mkArray 2 2 (mkArrayData (arrNew 2)))
+          (let st (arrFill (arrNew 2) 2 0)
             (let _ (arrPut st 0 0)
               (let _ (arrPut st 1 0)
                 (let p1 (jExpect j f 0 71 1 glen)
@@ -194,9 +178,15 @@
                             (if (iand (icmpEq r 0) (iand (icmpEq fj 0) (iand (icmpEq fb 0) (icmpEq ff 0)))) 0 1)))))))))))))))
 
 (defn main ((argc i32) (argv ptr)) i32
-  (let m (parseSize argc argv)
-    (if (icmpLe m 0) 2
-      (let cap (iadd (imul m 128) 64)
-        (runAll (mkBuffer cap cap (mkBufferData (bufNew cap)))
-                (bufAppendBytes (bufNew 128) (addrOf fragAll) 73)
-                m)))))
+  (let ab (bufNewFilled 64 0)
+    (let r (argIntoBuffer argc argv 1 ab 63)
+      (match r
+        ((Ok i64 Error n)
+          (let m (numParseI64Trap ab 0 n)
+            (let f (bufFree ab)
+              (if (icmpLe m 0) 2
+                (let cap (iadd (imul m 128) 64)
+                  (runAll (bufNewFilled cap 0)
+                          (bufFromString ",\0{\"id\":\0,\"score\":\0,\"tag\":\"t\\\"\0\\u0030\"\0,\"nest\":{\"x\":\0,\"y\":\0}}\0,\"tag\":\"\0[\0")
+                          m))))))
+        (_ (let f (bufFree ab) 2))))))

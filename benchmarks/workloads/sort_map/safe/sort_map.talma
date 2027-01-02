@@ -1,5 +1,6 @@
-; sort_map safe peer: std/array storage, std/sort sortI64, std/args parsing,
-; std/buffer formatting/output; no extern calls or raw loads/stores.
+; sort_map safe peer: std/array storage, std/sort sortI64, std/args checked
+; entry parsing, std/buffer formatting/output; no raw forms or pointer types
+; outside the fixed main argv parameter.
 (use "std/args")
 (use "std/array")
 (use "std/sort")
@@ -9,24 +10,8 @@
 (use "std/result")
 (use "std/error")
 
-(bytes argbuf "................................................................")
-(bytes outbuf "................................................................................................................................................................................................")
-
-(defn copyOut ((b Buffer) (out ptr) (cap i64)) i64
-  (match (bufToBytes b out cap)
-    ((Ok i64 Error v) v)
-    (_ -1)))
-
-(defn parseSize ((argc i32) (argv ptr)) i64
-  (let n (argInto argc argv 1 (addrOf argbuf) 63)
-    (if (icmpLt n 0) -1
-      (let b (bufAppendBytes (bufNew 64) (addrOf argbuf) n)
-        (let v (numParseI64Trap b 0 n)
-          (let f (bufFree b)
-            v))))))
-
 (defn emitOut ((n i64) (sum i64) (hash i64)) i32
-  (let outb (mkBuffer 128 128 (mkBufferData (bufNew 128)))
+  (let outb (bufNewFilled 128 0)
     (let p1 (numFormatI64 outb 0 n)
       (let _ (bufPutByte outb p1 32)
         (let pa (iadd p1 1)
@@ -36,10 +21,10 @@
                 (let p3 (numFormatI64 outb pb hash)
                   (let _ (bufPutByte outb p3 10)
                     (let flen (iadd p3 1)
-                      (let v (copyOut outb (addrOf outbuf) 128)
-                        (let w (writeAll 1 (addrOf outbuf) flen)
-                          (let f (bufFree outb)
-                            (if (iand (icmpGe v flen) (iand (icmpEq w 0) (icmpEq f 0))) 0 1)))))))))))))))
+                      (let wr (bufWriteAll 1 outb 0 flen)
+                        (let f (bufFree outb)
+                          (let ok (match wr ((Ok i64 Error _) 0) (_ 1))
+                            (if (iand (icmpEq ok 0) (icmpEq f 0)) 0 1)))))))))))))))
 
 (defn foldGo ((a Array) (n i64) (i i64) (sum i64) (hash i64)) i64
   (if (icmpGe i n)
@@ -63,6 +48,12 @@
                   (if (iand (icmpEq r 0) (icmpEq f 0)) 0 1)))))))))
 
 (defn main ((argc i32) (argv ptr)) i32
-  (let n (parseSize argc argv)
-    (if (icmpLe n 0) 2
-      (runAll (mkArray n n (mkArrayData (arrNew n))) n 0))))
+  (let ab (bufNewFilled 64 0)
+    (let r (argIntoBuffer argc argv 1 ab 63)
+      (match r
+        ((Ok i64 Error n)
+          (let m (numParseI64Trap ab 0 n)
+            (let f (bufFree ab)
+              (if (icmpLe m 0) 2
+                (runAll (arrFill (arrNew m) m 0) m 0)))))
+        (_ (let f (bufFree ab) 2))))))

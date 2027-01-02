@@ -1,0 +1,100 @@
+; Pointer-free collections std/fallible environment wrappers.
+(use "std/plat/fallible")
+(use "std/buffer")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+
+(defn fail ((c i32)) i32
+  (let _ (bufNewFilled -1 0)
+    c))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (fail 1)))
+
+(defn mustLt ((a i64) (b i64)) i32
+  (if (icmpLt a b) 0 (fail 2)))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptI64 ((r (Result (Option i64) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option i64) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some i64 v) (iadd 1000 v))
+            ((None i64) -1)
+            (_ -197))))
+      ((Err (Option i64) Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptString ((r (Result (Option String) Error))) i64
+  (let v
+    (match r
+      ((Ok (Option String) Error o)
+        (let w
+          (match o
+            ((Some String s) (iadd 1000 (stringLen s)))
+            ((None String) -1)
+            (_ -197))
+          w))
+      ((Err (Option String) Error e) (errCode e))
+      (_ -198))
+    v))
+
+(defn allByte ((b Buffer) (off i64) (n i64) (v i64)) i64
+  (if (icmpGe off n) 1
+    (if (icmpEq (bufByte b off) v) (allByte b (iadd off 1) n v) 0)))
+
+
+(defn main () i32
+  (let nm (bufFromString "B1_VAL")
+    (let nmEmpty (bufFromString "B1_EMPTY")
+      (let nmNone (bufFromString "B1_NONE")
+        (let eout (bufNewFilled 8 90)
+          (let _ (mustEq (resOptString (envGetStringR nm 6)) 1005)
+            (let _ (mustEq (resOptString (envGetStringR nmEmpty 8)) 1000)
+              (let _ (mustEq (resOptString (envGetStringR nmNone 7)) -1)
+                (let _ (mustEq (resOptString (envGetStringR nm 8)) -101)
+                  (let bad (bufNewFilled 2 0)
+                    (let _ (bufSetByte bad 0 65)
+                      (let _ (bufSetByte bad 1 0)
+                        (let _ (mustEq (resOptString (envGetStringR bad 2)) -102)
+                          (let _ (mustEq (resOptI64 (envGetBufferR nm 6 eout 5)) 1005)
+                            (let _ (mustEq (bufByte eout 0) 104)
+                              (let can (bufNewFilled 8 90)
+                              (let _ (mustEq (resOptI64 (envGetBufferR nm 6 can 2)) -105)
+                                (let _ (mustEq (allByte can 0 8 90) 1)
+                                  (let _ (mustEq (resOptI64 (envGetBufferR nmEmpty 8 eout 8)) 1000)
+                                    (let _ (mustEq (resOptI64 (envGetBufferR nmNone 7 eout 8)) -1)
+                                      (let _ (mustEq (resOptI64 (envGetBufferR nm 6 eout 9)) -101)
+                                        (let _ (mustEq (resOptI64 (envGetBufferR bad 2 eout 8)) -102)
+                                          (let big (bufNewFilled 4096 65)
+                                            (let _ (mustEq (resOptString (envGetStringR big 4096)) -105)
+                                              (let _ (mustEq (resOptI64 (envGetBufferR big 4096 eout 8)) -105)
+                                                (let _ (mustEq (bufFree nm) 0)
+                                                  (let _ (mustEq (bufFree nmEmpty) 0)
+                                                    (let _ (mustEq (bufFree nmNone) 0)
+                                                      (let _ (mustEq (bufFree bad) 0)
+                                                        (let _ (mustEq (bufFree big) 0)
+                                                          (let _ (mustEq (bufFree eout) 0)
+                                                            (let _ (mustEq (bufFree can) 0) 0))))))))))))))))))))))))))))))))

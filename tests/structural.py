@@ -2043,19 +2043,20 @@ def check_goal_outcome_schema_arms() -> int:
         host_line + "\n| parity band | ±0.10 |\n",
         "parity band declaration",
     )
-    band_parity = _mutate_section_table_line(
-        band_text, "Goal outcomes",
-        lambda cells: cells and cells[0] == "S-W4",
-        lambda cells: (cells.__setitem__(1, "parity"), cells)[-1],
-    )
-    band_parity = _mutate_section_table_line(
-        band_parity, "Goal outcomes",
-        lambda cells: cells and cells[0] == "S-W5",
-        lambda cells: (cells.__setitem__(1, "parity"), cells)[-1],
-    )
+    band_parity = band_text
+    for index, name in enumerate(WORKLOAD_SIZES, start=1):
+        talma_med = float(safe_glance[name]["talma"])
+        rust_med = float(safe_glance[name]["rust"])
+        if abs(talma_med / rust_med - 1.0) <= 0.10:
+            target = f"S-W{index}"
+            band_parity = _mutate_section_table_line(
+                band_parity, "Goal outcomes",
+                lambda cells, target=target: cells and cells[0] == target,
+                lambda cells: (cells.__setitem__(1, "parity"), cells)[-1],
+            )
     validate_goal_outcomes_text(band_parity)
     positive()
-    narrow_band = band_text.replace("| parity band | ±0.10 |", "| parity band | ±0.01 |", 1)
+    narrow_band = band_text.replace("| parity band | ±0.10 |", "| parity band | ±0.001 |", 1)
     if narrow_band == band_text:
         raise StructuralError("could not construct narrow parity-band fault")
     narrow_band_parity = _mutate_section_table_line(
@@ -2107,7 +2108,7 @@ def check_goal_outcome_schema_arms() -> int:
     wrong_safe_product = _mutate_section_table_line(
         text, "Goal outcomes",
         lambda cells: cells and cells[0] == "S-W2",
-        lambda cells: (cells.__setitem__(1, "behind"), cells)[-1],
+        lambda cells: (cells.__setitem__(1, "ahead"), cells)[-1],
     )
     wrong_safe_reference = _mutate_section_table_line(
         text, "Goal outcomes",
@@ -2426,7 +2427,7 @@ def main() -> int:
     bad_outcome_tw3.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W2 | - | - | not met |", "| T-W2 | - | - | semi-met |", 1), encoding="utf-8")
     faults += expect_fault("benchmark T-W2 outcome", validate_goal_outcomes_text, bad_outcome_tw3.read_text(encoding="utf-8"))
     bad_outcome_safe = SCRATCH / "benchmark-outcome-safe.bad.md"
-    bad_outcome_safe.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| S-W2 | ahead |", "| S-W2 | met |", 1), encoding="utf-8")
+    bad_outcome_safe.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| S-W2 | behind |", "| S-W2 | met |", 1), encoding="utf-8")
     faults += expect_fault("benchmark safe met outcome", validate_goal_outcomes_text, bad_outcome_safe.read_text(encoding="utf-8"))
     faults += check_goal_outcome_schema_arms()
     faults += check_waist_range_schema_arms()

@@ -95,7 +95,7 @@ while read -r want file; do
 done <<'PLATFORM_HASHES'
 819712f59a00a035324ca199f16bb2976f143bcd354ce629d7a332bc995dba0d platform/lib/std/plat/dir.talma
 fd25dc3808caece434901269193854ecfca2185b699899ec65caa41535eb9ab7 platform/lib/std/plat/env.talma
-491ce41c5395cd3e54e12312e747d68fecc502b8cccafe946bca5e9463845d5b platform/lib/std/plat/fallible.talma
+15281dec2717c91a92745e09c0fa5627d342d594e235cf6c1899f6f0983f06e7 platform/lib/std/plat/fallible.talma
 ff00aeac4c6d1504a5d7f97e6e30bb7ebbdc192b7679a68d251c951214fa6db6 platform/lib/std/plat/io.talma
 8237669c68ae2aa3cb2f93515b349cac51036cbf9d5a508d83c7099cec215c52 platform/lib/std/plat/stat.talma
 68a8066cafe5fbe432d28f332c07ecd3cb88e99b650c6b2614f1bff03886cc94 platform/lib/targets/linux-glibc-aarch64/probe/target_abi.c

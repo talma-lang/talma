@@ -1,0 +1,171 @@
+(trusted)
+; Guard-page boundary checks for checked Buffer/Array/path/fallible operations.
+(use "std/buffer")
+(use "std/array")
+(use "std/fallible")
+(use "std/io")
+(use "std/result")
+(use "std/option")
+(use "std/stat")
+(use "std/error")
+(extern "exit" ((code i32)) noreturn)
+(extern "mmap" ((addr ptr) (len i64) (prot i32) (flags i32) (fd i32) (off i64)) ptr)
+(extern "mprotect" ((addr ptr) (len i64) (prot i32)) i32)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptI64 ((r (Result (Option i64) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option i64) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some i64 v) (iadd 1000 v))
+            ((None i64) -1)
+            (_ -197))))
+      ((Err (Option i64) Error e) (errCode e))
+      (_ -198))))
+
+(defn resStat ((r (Result Stat Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok Stat Error st)
+        (let so (if (icmpEq 1 1) st st)
+          (match st
+            ((MkStat status size mode blocks) status)
+            (_ -199))))
+      ((Err Stat Error e) (errCode e))
+      (_ -198))))
+
+(defn fillForward ((p ptr) (i i64) (n i64) (v i64)) i64
+  (if (icmpGe i n) 0
+    (let _ (storeI8 v (iadd p i))
+      (fillForward p (iadd i 1) n v))))
+
+(defn testView ((base ptr)) i32
+  (let d (iadd base 4080)
+    (let _ (fillForward d 0 8 65)
+      (let dst (mkBuffer 8 16 d)
+        (let v (stringSlice "12345678" 0 8)
+          (let b1 (bufAppendView dst v)
+            (let _ (mustEq (bufLen b1) 16)
+              (let _ (mustEq (bufByte b1 15) 56)
+                (mustEq (iand (loadI8 (iadd d 8)) 255) 49)))))))))
+
+(defn testAppend ((base ptr)) i32
+  (let d (iadd base 4080)
+    (let sdata (iadd base 4088)
+      (let _ (fillForward d 0 8 65)
+        (let _ (fillForward sdata 0 8 66)
+          (let dst (mkBuffer 8 16 d)
+            (let src (mkBuffer 8 8 sdata)
+              (let b2 (bufAppendBuffer dst src 0 8)
+                (let _ (mustEq (bufLen b2) 16)
+                  (mustEq (bufByte b2 15) 66))))))))))
+
+(defn testWrite ((base ptr)) i32
+  (let wdata (iadd base 4080)
+    (let _ (fillForward wdata 0 16 87)
+      (let wb (mkBuffer 16 16 wdata)
+        (let _ (mustEq (resI64 (bufWriteAll 1 wb 0 16)) 0)
+          (let _ (mustEq (resI64 (bufWriteAll 1 wb 0 17)) -104)
+            (mustEq (resI64 (bufWriteAll 1 wb 1 16)) -104)))))))
+
+(defn testArr ((base ptr)) i32
+  (let adata (iadd base 4088)
+    (let arr (mkArray 0 1 adata)
+      (let ar (arrFill arr 1 123)
+        (let _ (mustEq (arrLen ar) 1)
+          (mustEq (loadI64 adata) 123))))))
+
+(defn testPath ((base ptr)) i32
+  (let odata (iadd base 4092)
+    (let _ (fillForward odata 0 4 90)
+      (let out (mkBuffer 4 4 odata)
+        (let pa (bufFromString "ab")
+          (let pb (bufFromString "c")
+            (let _ (mustEq (resI64 (pathJoinBufferR pa 2 pb 1 out 4)) 4)
+              (let _ (mustEq (bufByte out 3) 99)
+                (let pb2 (bufFromString "cd")
+                  (let _ (mustEq (resI64 (pathJoinBufferR pa 2 pb2 2 out 4)) -105)
+                    (let _ (mustEq (bufByte out 0) 97)
+                      (let f0 (bufFree pa)
+                        (let f1 (bufFree pb)
+                          (let f2 (bufFree pb2) 0))))))))))))))
+
+(defn testEnv ((base ptr)) i32
+  (let odata (iadd base 4092)
+    (let _ (fillForward odata 0 4 90)
+      (let out (mkBuffer 4 4 odata)
+        (let ename (bufFromString "B1_GUARD")
+          (let _ (mustEq (resOptI64 (envGetBufferR ename 8 out 4)) 1004)
+            (let _ (mustEq (bufByte out 3) 100)
+              (let f (bufFree ename) 0))))))))
+
+(defn testRead ((base ptr)) i32
+  (let odata (iadd base 4092)
+    (let _ (fillForward odata 0 4 90)
+      (let out (mkBuffer 4 4 odata)
+        (let _ (mustEq (resI64 (readOnceBufferR 0 out 4)) 4)
+          (let _ (mustEq (bufByte out 0) 87)
+            (mustEq (bufByte out 3) 90)))))))
+
+(defn testBytes ((base ptr)) i32
+  (let odata (iadd base 4092)
+    (let _ (fillForward odata 0 4 90)
+      (let out (mkBuffer 4 4 odata)
+        (let _ (mustEq (resI64 (stringToBytesBufferR "abcd" out 4)) 4)
+          (let _ (mustEq (bufByte out 3) 100)
+            (let _ (mustEq (resI64 (stringToBytesBufferR "abcde" out 4)) -105)
+              (mustEq (bufByte out 0) 97))))))))
+
+(defn testDirStat ((base ptr)) i32
+  (let pdata (iadd base 4095)
+    (let _ (storeI8 46 pdata)
+      (let pbuf (mkBuffer 1 1 pdata)
+        (let _ (mustEq (resStat (statPathBufferR pbuf 1)) 0)
+          (let dh (resI64 (dirOpenBufferR pbuf 1))
+            (let _ (mustEq (icmpGt dh 0) 1)
+              (let odata (iadd base 4092)
+                (let _ (fillForward odata 0 4 90)
+                  (let out (mkBuffer 4 4 odata)
+                    (let _ (mustEq (resOptI64 (dirNextIntoBufferR dh out 0)) -105)
+                      (let _ (mustEq (bufByte out 0) 90)
+                        (mustEq (resI64 (dirCloseR dh)) 0)))))))))))))
+
+(defn main () i32
+  (let base (mmap 0 8192 3 34 -1 0)
+    (let _ (mustEq (mprotect (iadd base 4096) 4096 0) 0)
+      (let a (testView base)
+        (let b (testAppend base)
+          (let c (testWrite base)
+            (let d (testArr base)
+              (let e (testPath base)
+                (let f (testEnv base)
+                  (let g (testRead base)
+                    (let h (testBytes base)
+                      (let i (testDirStat base)
+                        (let msg (bufFromString "guard ok\n")
+                          (let _ (mustEq (resI64 (bufWriteAll 1 msg 0 9)) 0)
+                            (let _ (bufFree msg) 0)))))))))))))))

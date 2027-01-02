@@ -1,0 +1,6 @@
+(trusted)
+(use "std/buffer")
+(defn main () i32
+  (let b (mkBuffer 4294967287 0 0)
+    (let s (bufNewFilled 1 65)
+      (let r (bufAppendBuffer b s 0 1) 0))))

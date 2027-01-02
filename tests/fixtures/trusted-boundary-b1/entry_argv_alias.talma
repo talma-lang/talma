@@ -1,0 +1,2 @@
+(use "std/buffer")
+(defn main ((argc i32) (argv ptr)) i32 (let p argv 0))

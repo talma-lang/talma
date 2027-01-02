@@ -1,4 +1,7 @@
-(export argCount argInto)
+(export argCount argInto argIntoBuffer)
+(use "std/buffer")
+(use "std/result")
+(use "std/error")
 
 (defn argsScanLen ((p ptr) (i i64)) i64
   (if (icmpEq (iand (loadI8 (iadd p i)) 255) 0)
@@ -32,3 +35,20 @@
                               (if (icmpGt len cap)
                                   -3
                                   (argsCopyGo argp out 0 len)))))))))))
+
+
+(defn argIntoBuffer ((argc i64) (argv ptr) (index i64) (b Buffer) (cap i64))
+    (Result i64 Error)
+  (if (ior (icmpLt cap 0) (icmpGt cap (bufCap b)))
+      (err i64 Error (invalidArgument))
+      (let data (mkBufferData b)
+        (if (iand (icmpGt cap 0) (icmpEq data 0))
+            (err i64 Error (invalidArgument))
+            (let r (argInto argc argv index data cap)
+              (if (icmpEq r -1)
+                  (err i64 Error (outOfRange))
+                  (if (icmpEq r -2)
+                      (err i64 Error (invalidArgument))
+                      (if (icmpEq r -3)
+                          (err i64 Error (insufficientCapacity))
+                          (ok i64 Error r)))))))))

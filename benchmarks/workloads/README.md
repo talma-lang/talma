@@ -9,22 +9,33 @@ sources. They are benchmark inputs, not downstream `tadu`, `tafind`, `tajq`, or
 - Raw profile: the five workloads are raw unchecked kernels; all three
   languages bypass bounds checks; generation is included in timing. C peers use
   `gcc -O2` and `clang -O2` on the same C source; Rust uses `rustc -O`
-  (opt-level 3); Talma uses raw pointers. The runner also keeps `gcc -O0` as the
-  C-O0 peer. The raw profile is the compiler diagnostic.
+  (opt-level 3); Talma uses raw pointers. Raw Talma builds pass both the stdlib
+  and collections roots (`-I <stdlib-root> -I <collections-root>`) because
+  `std/args` now loads the checked `std/buffer`/`std/result`/`std/error`
+  modules for `argIntoBuffer`; raw sources, raw pointer semantics, and outputs
+  are unchanged. The runner also keeps `gcc -O0` as the C-O0 peer. The raw
+  profile is the compiler diagnostic.
 - Safe profile: safe idiomatic Rust (`Vec`, slices, iterators, standard
   collections, and `#![forbid(unsafe_code)]` in every safe Rust file) and safe
-  idiomatic Talma using public stdlib/collections APIs (`std/args`, `std/io`,
-  `std/buffer`, `std/scan`, `std/num`, `std/array`, `std/sort`, `std/dir`,
-  `std/stat`, `std/path`; direct `bufPutByte` and `arrPut` borrow-mutator calls
-  in the five safe Talma sources). Safe Talma stays on public stdlib/collections
-  APIs only; stdlib internals may use `memcpy`/`memcmp`/`memchr` behind the
-  checked `bufSetRangeFrom`/`bufRangeEq`/`bufFindByte` bounds guards. Workload
-  sources must not call `memcpy`/`memcmp`/`memchr` directly or contain
-  `unsafe`, raw pointer operations, `extern` allocation/write declarations,
-  `malloc`/`free`, raw load/store kernels, or hidden slice-compare shortcuts.
-  C peers are unchanged and shared with the raw profile. The safe profile is
-  the product target. Safety tax is recorded as `Safe Talma/raw Talma` and
-  `Safe Rust/raw Rust` median ratios.
+  idiomatic Talma using checked pointer-free public APIs: `argIntoBuffer`,
+  `bufNewFilled`, `bufAppendView`, `bufAppendBuffer`, `bufToBuffer`,
+  `bufToStringView`, `bufWriteAll`, `arrFill`, `bufFromString`,
+  `bufSetRangeFrom`, `bufRangeEq`, `bufFindByte`, `bufPutByte`, `bufByte`,
+  `arrPut`, `arrGet`, `arrNew`, `arrFree`, `bufFree`, `numParseI64Trap`,
+  `numFormatI64`, and the pointer-free `std/fallible` wrappers
+  `dirOpenBufferR`, `dirNextIntoBufferR`, `dirCloseR`, `pathJoinBufferR`, and
+  `statPathBufferR`. Safe Talma sources contain no `(bytes ...)` forms,
+  `addrOf`, raw pointer types outside the fixed `main` `argv` parameter,
+  `mkBuffer`/`mkBufferData`/`mkArray`/`mkArrayData`, raw append/copy/output
+  helpers, or raw path/dir/stat/env calls. A compiler check rejects any raw
+  form re-added to a safe workload; stdlib internals may use
+  `memcpy`/`memcmp`/`memchr` behind checked guards. Workload sources must not
+  call `memcpy`/`memcmp`/`memchr` directly or contain `unsafe`, raw pointer
+  operations, `extern` allocation/write declarations, `malloc`/`free`, raw
+  load/store kernels, or hidden slice-compare shortcuts. C peers are unchanged
+  and shared with the raw profile. The safe profile is the product target.
+  Safety tax is recorded as `Safe Talma/raw Talma` and `Safe Rust/raw Rust`
+  median ratios.
 - Safe sources live at `benchmarks/workloads/<name>/safe/<name>.talma` and
   `benchmarks/workloads/<name>/safe/<name>.rs` for each of the five workloads
   (10 new files). The raw `<name>.talma`, `<name>.c`, and `<name>.rs` files are
@@ -79,22 +90,25 @@ raw pointer operation, `get_unchecked`, `bcmp`, slice-compare shortcut, `extern`
 allocation/write declaration, `malloc`/`free` call, raw pointer arithmetic, or
 hand-written `loadI8`/`storeI8`/`loadI64`/`storeI64`/`loadI32`/`storeI32`
 digit/scan/sort kernel. Safe Rust files begin with `#![forbid(unsafe_code)]`, so
-`rustc` rejects injected unsafe code. Safe Talma uses data-type constructors and
-accessors (`mkBuffer`/`mkBufferData`, `mkArray`/`mkArrayData`, `mkStat`) together
-with exported stdlib/collections functions; `addrOf` is used only to pass static
-or stdlib-owned buffers to public stdlib APIs.
+`rustc` rejects injected unsafe code. Safe Talma uses checked pointer-free
+Buffers, Arrays, `Result`/`Option` wrappers, and `String`/`StringView` literals;
+the five safe Talma sources contain no `(bytes ...)` forms, `addrOf`, raw
+pointer types outside `main`'s fixed `argv` parameter, `mkBuffer`/
+`mkBufferData`/`mkArray`/`mkArrayData`, or raw path/dir/stat/env/io exports.
+After the stage b1 allowance shrink, the compiler rejects any raw form in these
+unmarked safe workload sources.
 
 | safe source | APIs and safe constructs (file:line) | why safe | sha256 |
 |---|---|---|---|
-| `literal_search/safe/literal_search.talma` | `argInto` 27; `bufPutByte` 36-41,45,73,76,79,82; `bufAppendBytes` 18,29,90,104; `bufFindByte` 59; `bufRangeEq` 52; `bufFree` 31,43,86,97,98; `bufNew` 29,49,71,90,104,111; `bufToBytes` 22; `mkBuffer` 49,71; `numParseI64Trap` 30; `numFormatI64` 72,75,78,81; `arrPut` 64,65,66,91-93; `arrGet` 63,66,95; `arrNew` 103; `mkArray` 103; `arrFree` 96; `writeAll` 85 | public stdlib/collections APIs only; scan uses checked `bufFindByte` and `bufRangeEq`, formatting uses `numFormatI64`, parsing uses `numParseI64Trap`; no raw loads/stores or direct bulk calls | `3888d939c885a062a464febed6636c0b2c587a2edeae228fd352cc0c35c612ca` |
+| `literal_search/safe/literal_search.talma` | `argIntoBuffer` 87; `bufNewFilled` 26,50,86; `bufFromString` 69; `bufPutByte` 15-20,22,52,55,58,61; `bufAppendBuffer` 83; `bufRangeEq` 31; `bufFindByte` 38; `numParseI64Trap` 90; `numFormatI64` 51,54,57,60; `bufWriteAll` 63; `arrFill` 82; `arrPut` 43-45,70-72; `arrGet` 42,45,74; `arrNew` 82; `arrFree` 75; `bufNew` 95; `bufFree` 64,76,77,91,96,98 | checked `argIntoBuffer` entry parse, checked `bufAppendBuffer` pattern copy, checked `bufFindByte`/`bufRangeEq` scan, `bufWriteAll` output, and `arrFill` scan state; no raw forms or constructors | `2a495d32e68f3be2de709da3ede618fca8a464927a5673bfe0760af995616d82` |
 | `literal_search/safe/literal_search.rs` | `#![forbid(unsafe_code)]` 1; `Vec<u8>` 19; bounds-checked indexing 25-44 | safe Vec indexing with explicit byte comparisons and no slice-compare shortcut | `4f6b33c3bf07dae8dc458113ab1bbfc267e2168f907ac992a08c9caea593924c` |
-| `dir_walk/safe/dir_walk.talma` | `argInto` 123; `dirOpen` 101; `dirNextInto` 68; `dirClose` 106; `pathJoin` 79; `statPath` 82; `statIsDir` 63; `statIsReg` 64; `bufPutByte` 28,31,34; `bufByte` 53,54; `arrPut` 94,95,104,112-114; `arrGet` 94,95,119; `arrFree` 117,120; `arrNew` 126; `mkArray` 126; `bufAppendBytes` 50,88,125; `bufFree` 38,41,55; `bufNew` 50,88,125; `numFormatI64` 27,30,33; `mkBuffer` 26; `writeAll` 37 | std/dir + std/stat/path and std/array state, numeric formatting via `numFormatI64`; no raw directory syscalls, pointer arithmetic, or load/store kernels | `8912a041f775c086d92f2e40bf2843d88893fe119ed5978993b5ed8a57f28f14` |
+| `dir_walk/safe/dir_walk.talma` | `argIntoBuffer` 135; `bufNewFilled` 16,134,139,140; `bufAppendBuffer` 95,138; `bufPutByte` 18,21,24; `bufByte` 44,45; `bufWriteAll` 26; `numFormatI64` 17,20,23; `arrFill` 141; `arrPut` 101,102,112,122-124; `arrGet` 101,102,112,129; `arrNew` 141; `arrFree` 127,130; `bufNew` 95,138; `bufFree` 27,32,143-145,147; `dirOpenBufferR` 110; `dirNextIntoBufferR` 65; `dirCloseR` 114; `pathJoinBufferR` 81; `statPathBufferR` 86; `statIsDir`/`statIsReg` via `statKind` | checked `std/fallible` Buffer path/dir/stat wrappers, `arrFill` counters, `bufAppendBuffer` child path copies, and `bufWriteAll` output; no raw directory syscalls or raw forms | `2d67578eff6675000062258c1fb6d2f94f829265872ec5d259f2e2218bb307fb` |
 | `dir_walk/safe/dir_walk.rs` | `#![forbid(unsafe_code)]` 1; `fs::read_dir` 20; `fs::metadata` 27 | safe std::fs iteration and metadata; no unsafe or raw pointers | `75bdabafc865fdb7e65a7097629cdbac68b2f87a824edb05b36ac6f0969b7db6` |
-| `json_filter/safe/json_filter.talma` | `argInto` 21; `bufByte` 79,88,98,102,171,174; `bufPutByte` 37,40,51,179,181; `arrPut` 161,162,184,185; `bufAppendBytes` 23,201; `bufFree` 25,44,192,193; `bufSetRangeFrom` 31; `bufRangeEq` 74; `numParseI64Trap` 24; `numFormatI64` 36,39,54,56,58,61,63; `bufNew` 23,35,179,181,200,201; `mkBuffer` 35,200; `arrNew` 183; `mkArray` 183; `arrGet` 158,159,189; `arrFree` 191; `bufToBytes` 16; `writeAll` 43 | generation, fixture-local parser, filter state, and formatting use std/buffer, std/array, std/num, std/args, std/io; fragment copies and literal compares use checked `bufSetRangeFrom`/`bufRangeEq` whose guards precede `memcpy`/`memcmp`; remaining byte accesses use `bufByte` bounds checks; no raw loads/stores or direct bulk calls | `a806a361249925fd7407dd2c88d4616c030d1502276872863d0f9e55fa401ea7` |
+| `json_filter/safe/json_filter.talma` | `argIntoBuffer` 182; `bufNewFilled` 19,181,189; `bufPutByte` 21,24,35,163,165; `bufByte` 63,72,82,86,155,158; `bufSetRangeFrom` 15; `bufRangeEq` 58; `bufFromString` 190; `bufWriteAll` 26; `numParseI64Trap` 185; `numFormatI64` 20,23,38,40,42,45,47; `arrFill` 167; `arrPut` 145,146,168,169; `arrGet` 142,143,173; `arrNew` 167; `arrFree` 175; `bufFree` 27,176,177,186,192 | checked Buffer JSON generation/parser, `bufSetRangeFrom`/`bufRangeEq` fragment copies and compares, `bufFromString` fragment literal, `bufWriteAll` output, and `arrFill` filter state; no raw forms or constructors | `619ba37b4c97736e8467ac3a77cd9aef839915ccb20dc2c074735a2755c9ca15` |
 | `json_filter/safe/json_filter.rs` | `#![forbid(unsafe_code)]` 1; `Vec<u8>` push/extend 16,28,168-187; `expect_lit` explicit indexing 32-41; `parse_num`/`hex4`/`parse_str`/`parse_record` 45-153; output 210 | safe Vec/slice indexing with bounds checks and byte-explicit literal/parsing loops; no `bcmp`/slice-compare shortcut | `5d7532dfb88edd2e39e3ebdf30565bfb5d6ba989ed02cea2b1319337adc16d8d` |
-| `expr_interp/safe/expr_interp.talma` | `argInto` 20; `bufPutByte` 30,33; `arrPut` 47-54,72,77,81,86,87,93,97,101; `bufAppendBytes` 22; `bufFree` 24,37,106,107; `bufNew` 22,28; `mkBuffer` 28; `numParseI64Trap` 23; `numFormatI64` 29,32; `arrNew` 114,115; `mkArray` 114,115; `arrGet` 68,75,76,80,84,85,92,96,104; `arrFree` 106,107; `bufToBytes` 15; `writeAll` 36 | std/array program and stack storage, std/num parsing/formatting, and std/buffer output; all accesses go through bounds-checked stdlib APIs | `7c42ff6a9066d458b5a3f92d78a6138e63e0659372e585385d4dcdd7bb78fddc` |
+| `expr_interp/safe/expr_interp.talma` | `argIntoBuffer` 98; `bufNewFilled` 13,97; `bufPutByte` 15,18; `bufWriteAll` 20; `numParseI64Trap` 101; `numFormatI64` 14,17; `arrFill` 104,105; `arrPut` 32-39,57,62,66,71; `arrGet` 53,60,61,65,69,70,77,81,90; `arrNew` 104,105; `arrFree` 92,93; `bufFree` 21,102,107 | checked `argIntoBuffer` entry parse, `arrFill` program/stack storage, `numFormatI64` formatting, and `bufWriteAll` output; no raw forms or constructors | `4d2538d09bd5df6ca0cf1357c900d9247fdb5ee3fc1c34d5b99ce45b0caffb1c` |
 | `expr_interp/safe/expr_interp.rs` | `#![forbid(unsafe_code)]` 1; `Vec<u64>` 37; bounds-checked `code[...]` 38-48; stack array indexing 51-76; output 84 | safe Vec/array indexing with bounds checks; no unsafe or raw pointer operations | `2b6749a50821309abeaa55d619d75e84ee7f5ee14da6f6afd2c7c5baa8cdb187` |
-| `sort_map/safe/sort_map.talma` | `argInto` 21; `bufPutByte` 31,34,37; `arrPut` 55; `bufAppendBytes` 23; `bufFree` 25,41,62; `bufNew` 23,29; `mkBuffer` 29; `numParseI64Trap` 24; `numFormatI64` 30,33,36; `arrNew` 68; `mkArray` 68; `arrGet` 47; `arrFree` 62; `sortI64` 57; `bufToBytes` 16; `writeAll` 40 | std/array storage with std/sort `sortI64`, std/num parsing/formatting, and std/buffer output; no hand-written sort kernel or raw stores | `f0c1fb9175aa5829317bed6e4cfdc0c8335c846b36b5f0c62d0dd3c1affd66b7` |
+| `sort_map/safe/sort_map.talma` | `argIntoBuffer` 52; `bufNewFilled` 14,51; `bufPutByte` 16,19,22; `bufWriteAll` 24; `numParseI64Trap` 55; `numFormatI64` 15,18,21; `arrFill` 58; `arrPut` 40; `arrGet` 32; `arrNew` 58; `arrFree` 47; `bufFree` 25,56,59; `sortI64` 54 | checked `argIntoBuffer` entry parse, `arrFill` storage with `std/sort`, `numFormatI64` formatting, and `bufWriteAll` output; no hand-written sort kernel or raw forms | `f0ba28d45a855dcc4aada1e51dd441592138ef1e2993a59ed33217fd21387e8c` |
 | `sort_map/safe/sort_map.rs` | `#![forbid(unsafe_code)]` 1; slice `sift` with bounds-checked indexing and `a.swap` 12-31; `Vec<u64>` 41; safe swaps/loop 50-59; output 63 | safe slice/Vec indexing and `swap`; no unsafe, raw pointers, or unchecked indexing | `f0642c9ada6a25eb3ccbfd01081f9c87404451b2b633e256d393e1d3804bccff` |
 
 Falsifier for the audit claim: a recorded audit finding an `unsafe` block,
@@ -137,10 +151,11 @@ The flags are:
 - `--asm <path>`: child assembler used for the child compiler-from-seed build
   and child workload CLIF assembly; default
   `assembler/target/release/talma_assembler`.
-- `--stdlib-root <path>`: child stdlib root passed to raw Talma as its only
-  `-I` root; default `stdlib/lib`.
+- `--stdlib-root <path>`: child stdlib root passed to raw and safe Talma as the
+  first `-I` root; default `stdlib/lib`.
 - `--collections-root <path>`: child collections root passed as the second `-I`
-  root for safe Talma (`-I <stdlib-root> -I <collections-root>`); default
+  root for raw and safe Talma (`-I <stdlib-root> -I <collections-root>`, because
+  `std/args` loads checked buffer/result/error modules); default
   `collections/lib`.
 - `--out <path>`: record path; default root `BENCHMARKS.md`. Use `/tmp/...` for
   a scratch record instead of overwriting the preserved summary.
@@ -152,9 +167,9 @@ The flags are:
 - `--parent-asm <path>`: parent assembler; default is the child `--asm` path.
 - `--parent-stdlib-root <path>`: parent stdlib root; default is the child
   `--stdlib-root` path.
-- `--parent-collections-root <path>`: parent collections root used for parent
-  collection tree identity and, in full parent mode, the parent safe Talma
-  binary build for the Binary sizes table; default is the parent materialization
+- `--parent-collections-root <path>`: parent collections root passed as the
+  second `-I` root for parent raw Talma and parent safe Talma, and used for
+  parent collection tree identity; default is the parent materialization
   `collections/lib` when present, otherwise the child `--collections-root`.
 - `--parent-workloads-root <path>`: parent workload source root; default is
   the child `--workloads-root` path.
@@ -176,9 +191,9 @@ The flags are:
   writes no record.
 
 Parent mode compiles the parent raw Talma source with the parent compiler and
-only the parent stdlib root. It compiles the child raw source with the child
-compiler and only the child stdlib root, and the child safe Talma source with
-`-I <child-stdlib-root> -I <child-collections-root>`. Safe peers are new in this
+both parent roots (`-I <parent-stdlib-root> -I <parent-collections-root>`). It
+compiles the child raw source with the child compiler and both child roots, and
+the child safe Talma source with both child roots. Safe peers are new in this
 tier and child-only; safe timings are child-only. A full parent-mode record also
 builds the parent safe Talma binary from the parent compiler, parent safe source,
 parent stdlib, parent collections, and parent assembler for the `## Binary
@@ -214,10 +229,12 @@ for compiles (`RLIMIT_AS` 4000000000 bytes), and a 60 s per-process cap
 (`RLIMIT_CPU` and a one-shot wall watchdog). The timed path uses a blocking
 `Popen.wait` or `Popen.communicate` with no timeout polling.
 
-Raw Talma is compiled from the selected seed with `-I stdlib/lib`. Safe Talma
-is compiled from the selected seed with `-I stdlib/lib -I collections/lib`.
-Parent mode uses each side's selected stdlib root for raw Talma; safe Talma is
-child-only and uses the child roots recorded in `Safe peer conditions`. C peers
+Raw Talma is compiled from the selected seed with `-I stdlib/lib -I
+collections/lib`. Safe Talma is compiled from the selected seed with `-I
+stdlib/lib -I collections/lib`. Parent mode uses each side's selected stdlib and
+collections roots for raw Talma and the child roots for child safe Talma; parent
+safe Talma is built for binary-size measurement only. Safe timings are
+child-only and use the child roots recorded in `Safe peer conditions`. C peers
 use `gcc -O0`, `gcc -O2`, and `clang -O2` on the same C source, and Rust uses
 `rustc -O`; record any different flag. Raw stdout parity is checked byte-for-byte
 with `cmp` for every workload and size before any timing, then safe stdout
