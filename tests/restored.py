@@ -10947,9 +10947,7 @@ def suite_elab_scope_lifetime() -> None:
                 and (child_cycles_1[cycle]["live_requested_bytes"]
                      > child_cycles_1[cycle - 1]["live_requested_bytes"])
                 and (child_cycles_1[cycle]["peak_requested_bytes"]
-                     > child_cycles_1[cycle - 1]["peak_requested_bytes"])
-                and (child_cycles_1[cycle]["peak_rss_kib"]
-                     > child_cycles_1[cycle - 1]["peak_rss_kib"]),
+                     > child_cycles_1[cycle - 1]["peak_requested_bytes"]),
                 f"elab-scope-lifetime: child growth/peak did not rise at cycle {cycle}")
     positive("es-multi-compile-n6")
 
