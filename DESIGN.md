@@ -135,7 +135,10 @@ The current invariants are:
 5. Public collections are immutable by default; internal transients are allowed
    when they do not escape; exposed mutable types name their mutability.
 6. Checked bounds are enforced for slices and arrays. Raw pointers and `extern`
-   declarations are confined to the FFI boundary.
+   declarations are confined to the FFI boundary as target intent recorded in
+   `docs/WAIST_TRUSTED_BOUNDARY_DESIGN.md`; the current boundary is unenforced,
+   no module marker or effect system exists yet, and safe Talma is an audited
+   idiom and benchmark contract.
 7. A new feature names a tool requirement or a phase prerequisite.
 8. A gate or test keeps a positive arm and a fire-on-fault arm.
 
@@ -340,6 +343,9 @@ IR generation alone.
 ## Open items
 
 - Deep structural recursion: use `arcs/prereqs/DEEP-STACK.md`.
+- Trusted/raw boundary, effect/capability contract, and waist typed IR: use
+  `docs/WAIST_TRUSTED_BOUNDARY_DESIGN.md`; implementation waits on the explicit
+  human bootstrap decision and the goal's pre-extension readiness condition.
 - Owned storage and drop tracking: use `arcs/prereqs/OWNED-STORAGE.md`.
 - Collection failures: use `arcs/prereqs/FAILURE-CHANNEL.md`.
 - String views and slices: use `arcs/prereqs/VIEW-SEMANTICS.md`.
