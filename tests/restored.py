@@ -7960,7 +7960,7 @@ def suite_compiler_lifetime() -> None:
             f"compiler-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
     require(parent_totals["live"] == 26888 and parent_totals["live_requested_bytes"] == 838864,
             f"compiler-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["live"] == 8797 and child_totals["live_requested_bytes"] == 314504,
+    require(child_totals["live"] == 8722 and child_totals["live_requested_bytes"] == 312704,
             f"compiler-lifetime: child fixed-probe counts changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
             f"compiler-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
@@ -8013,7 +8013,7 @@ def suite_compiler_lifetime() -> None:
                     f"compiler-lifetime mc max={max_cycle}: cycle {cycle} invalid counters {row}")
         growth_blocks = cycles[1]["live"] - cycles[0]["live"]
         growth_bytes = cycles[1]["live_requested_bytes"] - cycles[0]["live_requested_bytes"]
-        require(growth_blocks == 8796 and growth_bytes == 314472,
+        require(growth_blocks == 8721 and growth_bytes == 312672,
                 f"compiler-lifetime mc max={max_cycle}: per-cycle growth {(growth_blocks, growth_bytes)}")
         require(growth_blocks < 26887 and growth_bytes < 838832,
                 f"compiler-lifetime mc max={max_cycle}: per-cycle growth not below parent")
@@ -8072,7 +8072,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/lexer.talma", tokenize_free_old, tokenize_nofree_new),
     ], "cl-fault-nofree-tokenize")
     _, totals = cl_probe_run(mutant, "fault-nofree-tokenize")
-    require(totals["live"] == 8799 and totals["live_requested_bytes"] == 314584,
+    require(totals["live"] == 8724 and totals["live_requested_bytes"] == 312784,
             f"cl-fault-nofree-tokenize: mutant counts {totals}")
     fault("cl-fault-nofree-tokenize")
 
@@ -8094,7 +8094,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/parser.talma", parse_free_old, parse_nofree_new),
     ], "cl-fault-nofree-parse")
     _, totals = cl_probe_run(mutant, "fault-nofree-parse")
-    require(totals["live"] == 8799 and totals["live_requested_bytes"] == 314520,
+    require(totals["live"] == 8724 and totals["live_requested_bytes"] == 312720,
             f"cl-fault-nofree-parse: mutant counts {totals}")
     fault("cl-fault-nofree-parse")
 
@@ -8128,7 +8128,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/lexer.talma", advance_old, advance_realloc_new),
     ], "cl-fault-realloc-advance")
     _, totals = cl_probe_run(mutant, "fault-realloc-advance")
-    require(totals["live"] == 8797 + 5043 and totals["live_requested_bytes"] == 314504 + 201720,
+    require(totals["live"] == 8722 + 5043 and totals["live_requested_bytes"] == 312704 + 201720,
             f"cl-fault-realloc-advance: mutant counts {totals}")
     fault("cl-fault-realloc-advance")
 
@@ -8359,7 +8359,7 @@ def suite_emit_lifetime() -> None:
             f"emit-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
     require(parent_totals["live"] == 19440 and parent_totals["live_requested_bytes"] == 598616,
             f"emit-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["live"] == 8797 and child_totals["live_requested_bytes"] == 314504,
+    require(child_totals["live"] == 8722 and child_totals["live_requested_bytes"] == 312704,
             f"emit-lifetime: child fixed-probe counts changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
             f"emit-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
@@ -8392,7 +8392,7 @@ def suite_emit_lifetime() -> None:
         )
     for side, expected_blocks, expected_bytes in (
         ("parent", 19439, 598584),
-        ("child", 8796, 314472),
+        ("child", 8721, 312672),
     ):
         require(growths[side][0] == growths[side][1],
                 f"emit-lifetime: {side} one/two-cycle growth differs")
@@ -8445,7 +8445,7 @@ def suite_emit_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "cle-fault-nofree-cw")
-    require(totals["live"] == 8798 and totals["live_requested_bytes"] == 314536,
+    require(totals["live"] == 8723 and totals["live_requested_bytes"] == 312736,
             f"cle-fault-nofree-cw: mutant counts {totals}")
     fault("cle-fault-nofree-cw")
 
@@ -8475,7 +8475,7 @@ def suite_emit_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "cle-fault-realloc-withbuf")
-    require(totals["live"] == 8797 + 6025 and totals["live_requested_bytes"] == 314504 + 192800,
+    require(totals["live"] == 8722 + 6025 and totals["live_requested_bytes"] == 312704 + 192800,
             f"cle-fault-realloc-withbuf: mutant counts {totals}")
     fault("cle-fault-realloc-withbuf")
 
@@ -8672,7 +8672,7 @@ def suite_emit_pair_lifetime() -> None:
             f"emit-pair-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
     require(parent_totals["live"] == 12880 and parent_totals["live_requested_bytes"] == 388696,
             f"emit-pair-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["live"] == 8797 and child_totals["live_requested_bytes"] == 314504,
+    require(child_totals["live"] == 8722 and child_totals["live_requested_bytes"] == 312704,
             f"emit-pair-lifetime: child fixed-probe counts changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
             f"emit-pair-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
@@ -8681,8 +8681,8 @@ def suite_emit_pair_lifetime() -> None:
     require(child_totals["live"] < parent_totals["live"]
             and child_totals["live_requested_bytes"] < parent_totals["live_requested_bytes"],
             "emit-pair-lifetime: child fixed-probe heap did not drop below parent")
-    require(parent_totals["live"] - child_totals["live"] == 4083
-            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 74192,
+    require(parent_totals["live"] - child_totals["live"] == 4158
+            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 75992,
             "emit-pair-lifetime: fixed-probe pair reduction changed")
     positive("cepl-fixed-probe-interposer")
 
@@ -8713,7 +8713,7 @@ def suite_emit_pair_lifetime() -> None:
         )
     for side, expected_blocks, expected_bytes in (
         ("parent", 12879, 388664),
-        ("child", 8796, 314472),
+        ("child", 8721, 312672),
     ):
         require(growths[side][0] == growths[side][1],
                 f"emit-pair-lifetime: {side} one/two-cycle growth differs")
@@ -8781,7 +8781,7 @@ def suite_emit_pair_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "cepl-fault-nofree-cwFreshV")
-    require(totals["live"] == 8797 + 422 and totals["live_requested_bytes"] == 314504 + 6752,
+    require(totals["live"] == 8722 + 422 and totals["live_requested_bytes"] == 312704 + 6752,
             f"cepl-fault-nofree-cwFreshV: mutant counts {totals}")
     fault("cepl-fault-nofree-cwFreshV")
 
@@ -8820,7 +8820,7 @@ def suite_emit_pair_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "cepl-fault-nofree-collectRefs")
-    require(totals["live"] == 8797 + 248 and totals["live_requested_bytes"] == 314504 + 3968,
+    require(totals["live"] == 8722 + 248 and totals["live_requested_bytes"] == 312704 + 3968,
             f"cepl-fault-nofree-collectRefs: mutant counts {totals}")
     fault("cepl-fault-nofree-collectRefs")
 
@@ -9003,8 +9003,8 @@ def suite_raw_scratch_lifetime() -> None:
     positive("rs-no-leaf-fixture")
 
     # No-user-leaf interposer arm: exact parent/child counts on no_leaf.talma
-    # (child 2,549 malloc / 101 free / 2,448 live / 176,536 requested /
-    # 87,128 freed / 89,408 live requested / 166,944 peak; parent 3,010 /
+    # (child 2,572 malloc / 230 free / 2,342 live / 178,544 requested /
+    # 92,064 freed / 86,480 live requested / 164,728 peak; parent 3,010 /
     # 98 / 2,912 / 184,304 / 84,984 / 99,320 / 176,856). The child free count
     # includes the 2,064-byte leaf table released on the non-empty path.
     nol_parent_run, nol_parent_totals = cl_interposed_run([
@@ -9024,12 +9024,12 @@ def suite_raw_scratch_lifetime() -> None:
             and nol_parent_totals["live_requested_bytes"] == 99320
             and nol_parent_totals["peak_live_requested_bytes"] == 176856,
             f"raw-scratch-lifetime: no-leaf parent counts changed: {nol_parent_totals}")
-    require(nol_child_totals["malloc"] == 2569 and nol_child_totals["free"] == 205
-            and nol_child_totals["live"] == 2364
-            and nol_child_totals["requested_bytes"] == 178136
-            and nol_child_totals["freed_requested_bytes"] == 91128
-            and nol_child_totals["live_requested_bytes"] == 87008
-            and nol_child_totals["peak_live_requested_bytes"] == 165256,
+    require(nol_child_totals["malloc"] == 2572 and nol_child_totals["free"] == 230
+            and nol_child_totals["live"] == 2342
+            and nol_child_totals["requested_bytes"] == 178544
+            and nol_child_totals["freed_requested_bytes"] == 92064
+            and nol_child_totals["live_requested_bytes"] == 86480
+            and nol_child_totals["peak_live_requested_bytes"] == 164728,
             f"raw-scratch-lifetime: no-leaf child counts changed: {nol_child_totals}")
     require(nol_child_totals["live"] == nol_child_totals["malloc"] - nol_child_totals["free"],
             f"raw-scratch-lifetime: no-leaf malloc-free mismatch: {nol_child_totals}")
@@ -9070,20 +9070,20 @@ def suite_raw_scratch_lifetime() -> None:
             f"raw-scratch-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
     require(parent_totals["live"] == 11187 and parent_totals["live_requested_bytes"] == 361608,
             f"raw-scratch-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["live"] == 8797 and child_totals["live_requested_bytes"] == 314504,
+    require(child_totals["live"] == 8722 and child_totals["live_requested_bytes"] == 312704,
             f"raw-scratch-lifetime: child fixed-probe counts changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
             f"raw-scratch-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
     require(child_totals["invalid_free"] == 0 and child_totals["double_free"] == 0,
             f"raw-scratch-lifetime: child fixed-probe invalid/double free: {child_totals}")
-    require(parent_totals["live"] - child_totals["live"] == 2390
-            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 47104,
+    require(parent_totals["live"] - child_totals["live"] == 2465
+            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 48904,
             "raw-scratch-lifetime: fixed-probe reduction changed")
     positive("rs-fixed-probe-interposer")
 
     # Multi-compile N=6: parent driver source built with parent compiler/lib,
     # child driver source built with child compiler/lib; growth parent
-    # 11,186 / 361,576 to child 9,095 / 322,360, output parity every cycle.
+    # 11,186 / 361,576 to child 8,721 / 312,672, output parity every cycle.
     require(digest(parent_state["driver"].read_bytes()) ==
             "6501b2949f517676f47d859410bf59ee7b2521f2c6c5a2398230a7610f6f2046",
             "raw-scratch-lifetime: parent driver source hash changed")
@@ -9105,7 +9105,7 @@ def suite_raw_scratch_lifetime() -> None:
     child_growth = cle_run_driver_cycles(child_driver, 6, "rs-child", direct_bytes)
     require(parent_growth == (11186, 361576),
             f"raw-scratch-lifetime: parent per-cycle growth {parent_growth}")
-    require(child_growth == (8796, 314472),
+    require(child_growth == (8721, 312672),
             f"raw-scratch-lifetime: child per-cycle growth {child_growth}")
     require(child_growth[0] < parent_growth[0] and child_growth[1] < parent_growth[1],
             "raw-scratch-lifetime: per-cycle growth not below parent")
@@ -9198,7 +9198,7 @@ def suite_raw_scratch_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "rs-fault-prelude-nofree")
-    require(totals["live"] == 8797 + 1 and totals["live_requested_bytes"] == 314504 + 32,
+    require(totals["live"] == 8722 + 1 and totals["live_requested_bytes"] == 312704 + 32,
             f"rs-fault-prelude-nofree: mutant counts {totals}")
     fault("rs-fault-prelude-nofree")
 
@@ -9278,7 +9278,7 @@ def suite_raw_scratch_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "rs-fault-rc-nofree")
-    require(totals["live"] == 8797 + 1 and totals["live_requested_bytes"] == 314504 + 16,
+    require(totals["live"] == 8722 + 1 and totals["live_requested_bytes"] == 312704 + 16,
             f"rs-fault-rc-nofree: mutant counts {totals}")
     fault("rs-fault-rc-nofree")
 
@@ -9340,7 +9340,7 @@ def suite_raw_scratch_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "rs-fault-unroll-nofree")
-    require(totals["live"] == 8797 + 1 and totals["live_requested_bytes"] == 314504 + 4112,
+    require(totals["live"] == 8722 + 1 and totals["live_requested_bytes"] == 312704 + 4112,
             f"rs-fault-unroll-nofree: mutant counts {totals}")
     fault("rs-fault-unroll-nofree")
 
@@ -9404,8 +9404,8 @@ def suite_raw_scratch_lifetime() -> None:
     _, empty_ctrl_totals = cl_interposed_run([
         str(empty_ctrl), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
     ], "rs-empty-ctrl")
-    require(empty_ctrl_totals["live"] == 2334
-            and empty_ctrl_totals["live_requested_bytes"] == 85472,
+    require(empty_ctrl_totals["live"] == 2312
+            and empty_ctrl_totals["live_requested_bytes"] == 84944,
             f"rs-empty-ctrl: control counts changed: {empty_ctrl_totals}")
 
     # Fire-on-fault: removing only the empty-path free leaks the leaf-table
@@ -9417,7 +9417,7 @@ def suite_raw_scratch_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
     ], "rs-fault-unroll-empty-nofree")
-    require(totals["live"] == 2335 and totals["live_requested_bytes"] == 87536
+    require(totals["live"] == 2313 and totals["live_requested_bytes"] == 87008
             and totals["live"] - empty_ctrl_totals["live"] == 1
             and totals["live_requested_bytes"] - empty_ctrl_totals["live_requested_bytes"] == 2064,
             f"rs-fault-unroll-empty-nofree: mutant counts {totals}")
@@ -9448,10 +9448,10 @@ def suite_raw_scratch_lifetime() -> None:
         ("lib/cmp/elab.talma",
          "                    (let _ (listPush cases cell)\n"
          "                      (elabMatchArms items n (iadd i 1) sc fns data vt\n"
-         "                                     curConv tail tnp tnl newTnp newTnl cases)",
+         "                                     curConv tail tnp tnl newTnp newTnl cases owner)",
          "                    (let _ 0\n"
          "                      (elabMatchArms items n (iadd i 1) sc fns data vt\n"
-         "                                     curConv tail tnp tnl newTnp newTnl cases)"),
+         "                                     curConv tail tnp tnl newTnp newTnl cases owner)"),
     ], "rs-fault-elab-case")
     wrong_clif, wrong_bin = compile_fixture(
         "raw-scratch/positive.talma", "rs-fault-elab-case-run", compiler=mutant,
@@ -9486,13 +9486,13 @@ def lp_parent_state() -> dict:
             "92be39208a4b82d03f5b701026efe3d75e31cabf234503ed5f00b517879015c6",
             f"loader-pair-lifetime: loader-pair ledger row changed: {row[2:4]}")
     last_row = rows[-1]
-    require(last_row[0] == "compiler-lifetime-emit-structures"
-            and last_row[2] == "2512989" and last_row[3] ==
-            "beccedf54c09be83949f33d657bc9942a467d60ac48e920e1f0dce49ec3a2d75",
+    require(last_row[0] == "compiler-lifetime-elab-structures"
+            and last_row[2] == "2515482" and last_row[3] ==
+            "70de460c9896a02b7ff7a6960afa5668c4b28611cd7b5406ce962872db3df3ec",
             f"loader-pair-lifetime: current ledger row changed: {last_row[0:4]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2512989 and digest(seed_bytes) ==
-            "beccedf54c09be83949f33d657bc9942a467d60ac48e920e1f0dce49ec3a2d75",
+    require(len(seed_bytes) == 2515482 and digest(seed_bytes) ==
+            "70de460c9896a02b7ff7a6960afa5668c4b28611cd7b5406ce962872db3df3ec",
             "loader-pair-lifetime: current seed mismatch")
     require(index >= 1, "loader-pair-lifetime: ledger row has no parent tier row")
     parent_row = rows[index - 1]
@@ -9605,7 +9605,8 @@ def suite_loader_pair_lifetime() -> None:
     positive("lp-positive-fixture")
 
     # Positive interposer arm: the fixture exercises 27 module-rewrite env
-    # pair cells (parent 7,313 / 245,384 to child 7,286 / 244,952).
+    # pair cells, 54 scope cells, and stage 2 emit structures (parent 7,313 /
+    # 245,384 to child 6,992 / 237,064).
     parent_pos_run, parent_pos_totals = cl_interposed_run([
         str(parent_compiler), "-I", "current/lib", "tests/fixtures/loader-pair/positive.talma",
     ], "lp-pos-parent-interposed")
@@ -9618,19 +9619,19 @@ def suite_loader_pair_lifetime() -> None:
     require(parent_pos_totals["live"] == 7313
             and parent_pos_totals["live_requested_bytes"] == 245384,
             f"loader-pair-lifetime: positive parent counts changed: {parent_pos_totals}")
-    require(child_pos_totals["malloc"] == 7614 and child_pos_totals["free"] == 568
-            and child_pos_totals["live"] == 7046
-            and child_pos_totals["requested_bytes"] == 364488
-            and child_pos_totals["freed_requested_bytes"] == 126128
-            and child_pos_totals["live_requested_bytes"] == 238360
-            and child_pos_totals["peak_live_requested_bytes"] == 328016,
+    require(child_pos_totals["malloc"] == 7618 and child_pos_totals["free"] == 626
+            and child_pos_totals["live"] == 6992
+            and child_pos_totals["requested_bytes"] == 365408
+            and child_pos_totals["freed_requested_bytes"] == 128344
+            and child_pos_totals["live_requested_bytes"] == 237064
+            and child_pos_totals["peak_live_requested_bytes"] == 326720,
             f"loader-pair-lifetime: positive child counts changed: {child_pos_totals}")
     require(child_pos_totals["live"] == child_pos_totals["malloc"] - child_pos_totals["free"]
             and child_pos_totals["invalid_free"] == 0
             and child_pos_totals["double_free"] == 0,
             f"loader-pair-lifetime: positive child counters: {child_pos_totals}")
-    require(parent_pos_totals["live"] - child_pos_totals["live"] == 267
-            and parent_pos_totals["live_requested_bytes"] - child_pos_totals["live_requested_bytes"] == 7024,
+    require(parent_pos_totals["live"] - child_pos_totals["live"] == 321
+            and parent_pos_totals["live_requested_bytes"] - child_pos_totals["live_requested_bytes"] == 8320,
             "loader-pair-lifetime: positive pair reduction changed")
     positive("lp-positive-interposer")
 
@@ -9647,9 +9648,9 @@ def suite_loader_pair_lifetime() -> None:
             "loader-pair-lifetime error: rejected fixture emitted CLIF")
     positive("lp-error-diagnostic-parity")
 
-    # Fixed-probe interposer arm: parent 9,096 / 322,392; child 9,044 /
-    # 321,560 (52 pair cells / 832 bytes removed; registry net zero live,
-    # 4 mallocs / 920 requested bytes and 4 frees in child free count).
+    # Fixed-probe interposer arm: parent 9,096 / 322,392; child 8,722 /
+    # 312,704 (52 pair cells / 832 bytes plus 247 stage 2 cells / 7,056
+    # bytes plus 75 scope cells / 1,800 bytes removed; registries net zero).
     parent_probe, parent_totals = cl_probe_run(parent_compiler, "lp-probe-parent")
     child_probe, child_totals = cl_probe_run(COMPILER, "lp-probe-child")
     require(parent_probe.stdout == child_probe.stdout,
@@ -9658,25 +9659,25 @@ def suite_loader_pair_lifetime() -> None:
             f"loader-pair-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
     require(parent_totals["live"] == 9096 and parent_totals["live_requested_bytes"] == 322392,
             f"loader-pair-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["live"] == 8797 and child_totals["live_requested_bytes"] == 314504,
+    require(child_totals["live"] == 8722 and child_totals["live_requested_bytes"] == 312704,
             f"loader-pair-lifetime: child fixed-probe counts changed: {child_totals}")
-    require(child_totals["malloc"] == 9491 and child_totals["free"] == 694
-            and child_totals["requested_bytes"] == 483768
-            and child_totals["freed_requested_bytes"] == 169264
-            and child_totals["peak_live_requested_bytes"] == 429712,
+    require(child_totals["malloc"] == 9496 and child_totals["free"] == 774
+            and child_totals["requested_bytes"] == 485712
+            and child_totals["freed_requested_bytes"] == 173008
+            and child_totals["peak_live_requested_bytes"] == 427912,
             f"loader-pair-lifetime: child fixed-probe totals changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
             f"loader-pair-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
     require(child_totals["invalid_free"] == 0 and child_totals["double_free"] == 0,
             f"loader-pair-lifetime: child fixed-probe invalid/double free: {child_totals}")
-    require(parent_totals["live"] - child_totals["live"] == 299
-            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 7888,
+    require(parent_totals["live"] - child_totals["live"] == 374
+            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 9688,
             "loader-pair-lifetime: fixed-probe pair reduction changed")
     positive("lp-fixed-probe-interposer")
 
     # Multi-compile N=6: parent driver built with parent compiler/lib and
     # child driver with child compiler/lib; per-cycle growth parent
-    # 9,095 / 322,360 to child 9,043 / 321,528.
+    # 9,095 / 322,360 to child 8,721 / 312,672.
     require(digest(parent_state["driver"].read_bytes()) ==
             "6501b2949f517676f47d859410bf59ee7b2521f2c6c5a2398230a7610f6f2046",
             "loader-pair-lifetime: parent driver source hash changed")
@@ -9689,8 +9690,9 @@ def suite_loader_pair_lifetime() -> None:
     require(digest(parent_driver_clif.read_bytes()) ==
             "0625d0216d9f8730f23c367810a6363a6de667dabfb9f239382d105183784575",
             "loader-pair-lifetime: parent driver CLIF changed")
-    require(digest(child_driver_clif.read_bytes()) ==
-            "156585d5ff75542a0aa455902bfc3ae28520120c169bcf4435a24b28fc164283",
+    require(child_driver_clif.stat().st_size == 2515741
+            and digest(child_driver_clif.read_bytes()) ==
+            "e590386ed9121a798210cd7f7bbec6ab9924706e961469b65bfab1a672e8710c",
             "loader-pair-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "lp-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()
@@ -9698,7 +9700,7 @@ def suite_loader_pair_lifetime() -> None:
     child_growth = cle_run_driver_cycles(child_driver, 6, "lp-child", direct_bytes)
     require(parent_growth == (9095, 322360),
             f"loader-pair-lifetime: parent per-cycle growth {parent_growth}")
-    require(child_growth == (8796, 314472),
+    require(child_growth == (8721, 312672),
             f"loader-pair-lifetime: child per-cycle growth {child_growth}")
     require(child_growth[0] < parent_growth[0] and child_growth[1] < parent_growth[1],
             "loader-pair-lifetime: per-cycle growth not below parent")
@@ -9774,8 +9776,8 @@ def suite_loader_pair_lifetime() -> None:
             "loader-pair-lifetime full child probe: summary/invalid access missing")
     parent_loss_bytes, parent_loss_blocks = lp_valgrind_loss_totals(parent_full_text, "parent probe")
     child_loss_bytes, child_loss_blocks = lp_valgrind_loss_totals(child_full_text, "child probe")
-    require(parent_loss_bytes - child_loss_bytes == 7888
-            and parent_loss_blocks - child_loss_blocks == 299,
+    require(parent_loss_bytes - child_loss_bytes == 9688
+            and parent_loss_blocks - child_loss_blocks == 374,
             f"loader-pair-lifetime full probe reduction mismatch: {(parent_loss_bytes - child_loss_bytes, parent_loss_blocks - child_loss_blocks)}")
     full_dir = SCRATCH / "lp-vg-full-cycles"
     if full_dir.exists():
@@ -9860,8 +9862,8 @@ def suite_loader_pair_lifetime() -> None:
     ], "lp-fault-nofree")
     require(nofree_run.stdout == child_probe.stdout,
             "loader-pair-lifetime fault-nofree: output differs")
-    require(totals["live"] == 8797 + 52
-            and totals["live_requested_bytes"] == 314504 + 832
+    require(totals["live"] == 8722 + 52
+            and totals["live_requested_bytes"] == 312704 + 832
             and totals["invalid_free"] == 0 and totals["double_free"] == 0,
             f"lp-fault-nofree: mutant counts {totals}")
     fault("lp-fault-nofree")
@@ -9874,8 +9876,8 @@ def suite_loader_pair_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "lp-fault-double")
-    require(totals["double_free"] == 52 and totals["live"] == 8797
-            and totals["live_requested_bytes"] == 314504,
+    require(totals["double_free"] == 52 and totals["live"] == 8722
+            and totals["live_requested_bytes"] == 312704,
             f"lp-fault-double: mutant counts {totals}")
     double_log = SCRATCH / "lp-vg-double.log"
     double_proc = run_command([
@@ -9934,16 +9936,18 @@ def se_parent_state() -> dict:
     ]
     require(len(table) >= 3, "emit-structure-lifetime: ledger table has no rows")
     rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in table[2:]]
-    row = rows[-1]
-    require(row[0] == "compiler-lifetime-emit-structures"
-            and row[1] == "compiler-lifetime-loader-pairs"
+    row_matches = [i for i, item in enumerate(rows) if item[0] == "compiler-lifetime-emit-structures"]
+    require(len(row_matches) == 1, "emit-structure-lifetime: ledger has no unique emit-structures row")
+    row_index = row_matches[0]
+    row = rows[row_index]
+    require(row[1] == "compiler-lifetime-loader-pairs"
             and row[2] == "2512989"
             and row[3] == "beccedf54c09be83949f33d657bc9942a467d60ac48e920e1f0dce49ec3a2d75"
             and row[4] == "current/lib/cmp/emit.talma",
-            f"emit-structure-lifetime: current ledger row changed: {row[:5]}")
+            f"emit-structure-lifetime: ledger row changed: {row[:5]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2512989 and digest(seed_bytes) ==
-            "beccedf54c09be83949f33d657bc9942a467d60ac48e920e1f0dce49ec3a2d75",
+    require(len(seed_bytes) == 2515482 and digest(seed_bytes) ==
+            "70de460c9896a02b7ff7a6960afa5668c4b28611cd7b5406ce962872db3df3ec",
             "emit-structure-lifetime: current seed mismatch")
     matches = [i for i, item in enumerate(rows) if item[0] == "compiler-lifetime-loader-pairs"]
     require(len(matches) == 1, "emit-structure-lifetime: ledger has no unique parent row")
@@ -9952,8 +9956,8 @@ def se_parent_state() -> dict:
     require(parent_row[2] == "2504144" and parent_row[3] ==
             "92be39208a4b82d03f5b701026efe3d75e31cabf234503ed5f00b517879015c6",
             f"emit-structure-lifetime: parent ledger seed changed: {parent_row[2:4]}")
-    require(index + 1 == len(rows) - 1,
-            "emit-structure-lifetime: current row is not immediately after parent row")
+    require(index + 1 == row_index,
+            "emit-structure-lifetime: parent row is not immediately before emit-structures row")
     resolved = run_command(["git", "rev-parse", "--verify",
                             "tier/compiler-lifetime-loader-pairs^{commit}"], cwd=ROOT)
     require_ok(resolved, "emit-structure-lifetime resolve parent tag")
@@ -10143,18 +10147,18 @@ def suite_emit_structure_lifetime() -> None:
     require(parent_pos_totals["live"] == 6122
             and parent_pos_totals["live_requested_bytes"] == 222776,
             f"emit-structure-lifetime: positive parent counts changed: {parent_pos_totals}")
-    require(child_pos_totals["malloc"] == 6443 and child_pos_totals["free"] == 540
-            and child_pos_totals["live"] == 5903
-            and child_pos_totals["requested_bytes"] == 345760
-            and child_pos_totals["freed_requested_bytes"] == 129208
-            and child_pos_totals["live_requested_bytes"] == 216552
-            and child_pos_totals["peak_live_requested_bytes"] == 306232,
+    require(child_pos_totals["malloc"] == 6447 and child_pos_totals["free"] == 606
+            and child_pos_totals["live"] == 5841
+            and child_pos_totals["requested_bytes"] == 346680
+            and child_pos_totals["freed_requested_bytes"] == 131616
+            and child_pos_totals["live_requested_bytes"] == 215064
+            and child_pos_totals["peak_live_requested_bytes"] == 304744,
             f"emit-structure-lifetime: positive child counts changed: {child_pos_totals}")
     require(child_pos_totals["invalid_free"] == 0 and child_pos_totals["double_free"] == 0
             and child_pos_totals["live"] == child_pos_totals["malloc"] - child_pos_totals["free"],
             f"emit-structure-lifetime: positive child counters: {child_pos_totals}")
-    require(parent_pos_totals["live"] - child_pos_totals["live"] == 219
-            and parent_pos_totals["live_requested_bytes"] - child_pos_totals["live_requested_bytes"] == 6224,
+    require(parent_pos_totals["live"] - child_pos_totals["live"] == 281
+            and parent_pos_totals["live_requested_bytes"] - child_pos_totals["live_requested_bytes"] == 7712,
             "emit-structure-lifetime: positive structure reduction changed")
     expected_pos_classes = {
         "D$$cmp_2femit$$eenvExtend": (72, 2304),
@@ -10240,8 +10244,9 @@ def suite_emit_structure_lifetime() -> None:
             "emit-structure-lifetime error: rejected fixture emitted CLIF")
     positive("se-error-diagnostic-parity")
 
-    # Fixed-probe interposer arm: parent 9,044 / 321,560 to child 8,797 /
-    # 314,504 (247 stage 2 cells / 7,056 bytes; requested delta +4,904 =
+    # Fixed-probe interposer arm: parent 9,044 / 321,560 to child 8,722 /
+    # 312,704 (247 stage 2 cells / 7,056 bytes plus 75 stage 3 scope cells /
+    # 1,800 bytes; requested delta =
     # 59 registry mallocs / 4,664 bytes (29 lists * 152 + one 256-byte growth
     # backing) plus 240 bytes from widening 30 emitCtx cells 96 -> 104, with
     # 59 registry frees, net live zero).
@@ -10258,18 +10263,18 @@ def suite_emit_structure_lifetime() -> None:
             and parent_totals["live_requested_bytes"] == 321560
             and parent_totals["peak_live_requested_bytes"] == 436376,
             f"emit-structure-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["malloc"] == 9491 and child_totals["free"] == 694
-            and child_totals["live"] == 8797
-            and child_totals["requested_bytes"] == 483768
-            and child_totals["freed_requested_bytes"] == 169264
-            and child_totals["live_requested_bytes"] == 314504
-            and child_totals["peak_live_requested_bytes"] == 429712,
+    require(child_totals["malloc"] == 9496 and child_totals["free"] == 774
+            and child_totals["live"] == 8722
+            and child_totals["requested_bytes"] == 485712
+            and child_totals["freed_requested_bytes"] == 173008
+            and child_totals["live_requested_bytes"] == 312704
+            and child_totals["peak_live_requested_bytes"] == 427912,
             f"emit-structure-lifetime: child fixed-probe totals changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"]
             and child_totals["invalid_free"] == 0 and child_totals["double_free"] == 0,
             f"emit-structure-lifetime: child fixed-probe counters: {child_totals}")
-    require(parent_totals["live"] - child_totals["live"] == 247
-            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 7056,
+    require(parent_totals["live"] - child_totals["live"] == 322
+            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 8856,
             "emit-structure-lifetime: fixed-probe structure reduction changed")
     expected_probe_classes = {
         "D$$cmp_2femit$$emitCtx": (30, 2880),
@@ -10296,7 +10301,7 @@ def suite_emit_structure_lifetime() -> None:
 
     # Multi-compile N=6: parent driver built with parent compiler/lib and child
     # driver with child compiler/lib; per-cycle growth parent 9,043 / 321,528
-    # to child 8,796 / 314,472; every cycle output equals direct compile; peaks
+    # to child 8,721 / 312,672; every cycle output equals direct compile; peaks
     # and live counts rise so T-C3 stays not met.
     parent_driver_clif, parent_driver = cle_build_driver(
         parent_state["driver"], parent_compiler, parent_lib, "se-parent",
@@ -10308,9 +10313,9 @@ def suite_emit_structure_lifetime() -> None:
             and digest(parent_driver_clif.read_bytes()) ==
             "971b205daa4123ed0ae7bcc8226d97b1b433396bb38748063369c71f05a202b5",
             "emit-structure-lifetime: parent driver CLIF changed")
-    require(child_driver_clif.stat().st_size == 2513248
+    require(child_driver_clif.stat().st_size == 2515741
             and digest(child_driver_clif.read_bytes()) ==
-            "156585d5ff75542a0aa455902bfc3ae28520120c169bcf4435a24b28fc164283",
+            "e590386ed9121a798210cd7f7bbec6ab9924706e961469b65bfab1a672e8710c",
             "emit-structure-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "se-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()
@@ -10330,7 +10335,7 @@ def suite_emit_structure_lifetime() -> None:
             "emit-structure-lifetime: multi-compile two-run allocation mismatch")
     for side, cycles, expected in (
         ("parent", parent_cycles_1, (9043, 321528)),
-        ("child", child_cycles_1, (8796, 314472)),
+        ("child", child_cycles_1, (8721, 312672)),
     ):
         growth_blocks = cycles[1]["live"] - cycles[0]["live"]
         growth_bytes = (cycles[1]["live_requested_bytes"]
@@ -10417,10 +10422,10 @@ def suite_emit_structure_lifetime() -> None:
     parent_loss_bytes, parent_loss_blocks = lp_valgrind_loss_totals(parent_full_text, "parent probe")
     child_loss_bytes, child_loss_blocks = lp_valgrind_loss_totals(child_full_text, "child probe")
     require((parent_loss_bytes, parent_loss_blocks) == (321560, 9044)
-            and (child_loss_bytes, child_loss_blocks) == (314504, 8797),
+            and (child_loss_bytes, child_loss_blocks) == (312704, 8722),
             f"emit-structure-lifetime full probe totals: parent={(parent_loss_bytes, parent_loss_blocks)} child={(child_loss_bytes, child_loss_blocks)}")
-    require(parent_loss_bytes - child_loss_bytes == 7056
-            and parent_loss_blocks - child_loss_blocks == 247,
+    require(parent_loss_bytes - child_loss_bytes == 8856
+            and parent_loss_blocks - child_loss_blocks == 322,
             f"emit-structure-lifetime full probe reduction mismatch: {(parent_loss_bytes - child_loss_bytes, parent_loss_blocks - child_loss_blocks)}")
     full_dir = SCRATCH / "se-vg-full-cycles"
     if full_dir.exists():
@@ -10442,7 +10447,7 @@ def suite_emit_structure_lifetime() -> None:
             and b"Invalid " not in full_driver_text,
             "emit-structure-lifetime full driver: summary/invalid access missing")
     driver_loss_bytes, driver_loss_blocks = lp_valgrind_loss_totals(full_driver_text, "driver")
-    require((driver_loss_bytes, driver_loss_blocks) == (943416, 26388),
+    require((driver_loss_bytes, driver_loss_blocks) == (938016, 26163),
             f"emit-structure-lifetime full driver totals: {(driver_loss_bytes, driver_loss_blocks)}")
     full_cycles = sorted(full_dir.glob("cycle_*.clif"))
     require(len(full_cycles) == 3
@@ -10496,11 +10501,11 @@ def suite_emit_structure_lifetime() -> None:
     ], "se-fault-nofree")
     require(nofree_run.stdout == child_probe.stdout,
             "emit-structure-lifetime fault-nofree: output differs")
-    require(totals["malloc"] == 9491 and totals["free"] == 447
-            and totals["live"] == 8797 + 247
-            and totals["requested_bytes"] == 483768
-            and totals["freed_requested_bytes"] == 169264 - 7296
-            and totals["live_requested_bytes"] == 314504 + 7296
+    require(totals["malloc"] == 9496 and totals["free"] == 527
+            and totals["live"] == 8722 + 247
+            and totals["requested_bytes"] == 485712
+            and totals["freed_requested_bytes"] == 173008 - 7296
+            and totals["live_requested_bytes"] == 312704 + 7296
             and totals["invalid_free"] == 0 and totals["double_free"] == 0,
             f"se-fault-nofree: mutant counts {totals}")
     fault("se-fault-nofree")
@@ -10515,8 +10520,8 @@ def suite_emit_structure_lifetime() -> None:
     ], "se-fault-double")
     require(double_run.stdout == child_probe.stdout,
             "emit-structure-lifetime fault-double: output differs")
-    require(totals["double_free"] == 247 and totals["live"] == 8797
-            and totals["live_requested_bytes"] == 314504,
+    require(totals["double_free"] == 247 and totals["live"] == 8722
+            and totals["live_requested_bytes"] == 312704,
             f"se-fault-double: mutant counts {totals}")
     double_log = SCRATCH / "se-vg-double.log"
     double_proc = run_command([
@@ -10562,6 +10567,629 @@ def suite_emit_structure_lifetime() -> None:
     fault("se-fault-order")
 
 
+_es_parent_state = None
+
+
+def es_parent_state() -> dict:
+    global _es_parent_state
+    if _es_parent_state is not None:
+        return _es_parent_state
+    table = [
+        line for line in (ROOT / "TIERS.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("|")
+    ]
+    require(len(table) >= 3, "elab-scope-lifetime: ledger table has no rows")
+    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in table[2:]]
+    row = rows[-1]
+    require(row[0] == "compiler-lifetime-elab-structures"
+            and row[1] == "compiler-lifetime-emit-structures"
+            and row[2] == "2515482"
+            and row[3] == "70de460c9896a02b7ff7a6960afa5668c4b28611cd7b5406ce962872db3df3ec"
+            and row[4] == "current/lib/cmp/elab.talma",
+            f"elab-scope-lifetime: current ledger row changed: {row[:5]}")
+    seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
+    require(len(seed_bytes) == 2515482 and digest(seed_bytes) ==
+            "70de460c9896a02b7ff7a6960afa5668c4b28611cd7b5406ce962872db3df3ec",
+            "elab-scope-lifetime: current seed mismatch")
+    matches = [i for i, item in enumerate(rows)
+               if item[0] == "compiler-lifetime-emit-structures"]
+    require(len(matches) == 1, "elab-scope-lifetime: ledger has no unique parent row")
+    index = matches[0]
+    parent_row = rows[index]
+    require(parent_row[2] == "2512989" and parent_row[3] ==
+            "beccedf54c09be83949f33d657bc9942a467d60ac48e920e1f0dce49ec3a2d75",
+            f"elab-scope-lifetime: parent ledger seed changed: {parent_row[2:4]}")
+    require(index + 1 == len(rows) - 1,
+            "elab-scope-lifetime: current row is not immediately after parent row")
+    resolved = run_command([
+        "git", "rev-parse", "--verify",
+        "tier/compiler-lifetime-emit-structures^{commit}",
+    ], cwd=ROOT)
+    require_ok(resolved, "elab-scope-lifetime resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    require(parent_commit == "68af2f86b0d035fca3054ca9f8bb1538ab4b6aed",
+            f"elab-scope-lifetime: parent commit changed: {parent_commit}")
+    destination = SCRATCH / "es-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib benchmarks/workloads tests/fixtures/current | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "elab-scope-lifetime materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "elab-scope-lifetime: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == 2512989 and digest(parent_bytes) ==
+            "beccedf54c09be83949f33d657bc9942a467d60ac48e920e1f0dce49ec3a2d75",
+            "elab-scope-lifetime: parent seed mismatch")
+    require(digest((destination / "current" / "lib" / "cmp" / "elab.talma").read_bytes()) ==
+            "066b6dcba52770cdab1a44c2727da5b616640a9ad727c508bfd864c6a5d301a7",
+            "elab-scope-lifetime: parent elab source changed")
+    parent_obj = SCRATCH / "es-parent-compiler.o"
+    parent_compiler = SCRATCH / "es-parent-compiler"
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT), "elab-scope-lifetime assemble parent compiler")
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT), "elab-scope-lifetime link parent compiler")
+    _es_parent_state = {
+        "commit": parent_commit,
+        "root": destination,
+        "lib": destination / "current" / "lib",
+        "compiler": parent_compiler,
+        "seed": parent_frozen,
+        "driver": destination / "tests" / "fixtures" / "current" / "multi_compile_driver.talma",
+    }
+    return _es_parent_state
+
+
+def es_scope_live_symbols(binary: Path, report: Path) -> dict[str, tuple[int, int]]:
+    nm = run_command(["nm", "-n", str(binary)], cwd=ROOT)
+    require_ok(nm, "elab-scope-lifetime nm symbols")
+    syms: list[tuple[int, str]] = []
+    for line in nm.stdout.decode("utf-8", "replace").splitlines():
+        parts = line.split()
+        if len(parts) >= 3:
+            try:
+                addr = int(parts[0], 16)
+            except ValueError:
+                continue
+            syms.append((addr, parts[2]))
+    syms.sort()
+    addrs = [addr for addr, _ in syms]
+
+    def symbol_for(offset: int) -> str:
+        pos = bisect.bisect_right(addrs, offset) - 1
+        return syms[pos][1] if pos >= 0 else "?"
+
+    sites: dict[str, list[int]] = {}
+    for line in report.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("SITE_LIVE "):
+            continue
+        parts = line.split()
+        offset = int(parts[1], 16)
+        blocks = int(parts[2])
+        size = int(parts[3])
+        name = symbol_for(offset)
+        if "$$cmp_2felab$$scope" not in name:
+            continue
+        entry = sites.setdefault(name, [0, 0])
+        entry[0] += blocks
+        entry[1] += size
+    return {name: (vals[0], vals[1]) for name, vals in sites.items()}
+
+
+def es_run_driver_cycles(driver_bin: Path, max_cycle: int, tag: str,
+                         direct_bytes: bytes) -> dict[int, dict[str, int]]:
+    out_dir = SCRATCH / f"es-cycles-{tag}-{max_cycle}"
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir()
+    report = SCRATCH / f"es-mc-report-{tag}-{max_cycle}"
+    if report.exists():
+        report.unlink()
+    env = os.environ.copy()
+    env["LD_PRELOAD"] = str(cl_interposer())
+    env["TALMA_MC_MAX_CYCLE"] = str(max_cycle)
+    env["TALMA_MC_DIR"] = str(out_dir)
+    env["TALMA_MC_REPORT"] = str(report)
+    proc = run_command([
+        str(driver_bin), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT, env=env)
+    require(proc.returncode == 0,
+            f"elab-scope-lifetime mc {tag} max={max_cycle}: rc={proc.returncode}")
+    cycles = cl_parse_cycles(report)
+    require(sorted(cycles) == list(range(max_cycle + 1)),
+            f"elab-scope-lifetime mc {tag} max={max_cycle}: cycle rows {sorted(cycles)}")
+    for cycle in range(max_cycle + 1):
+        emitted = out_dir / f"cycle_{cycle}.clif"
+        require(emitted.is_file() and emitted.read_bytes() == direct_bytes,
+                f"elab-scope-lifetime mc {tag} max={max_cycle}: cycle {cycle} output differs")
+        row = cycles[cycle]
+        require(row["invalid_free"] == 0 and row["double_free"] == 0
+                and row["live"] == row["malloc"] - row["free"],
+                f"elab-scope-lifetime mc {tag} max={max_cycle}: cycle {cycle} invalid counters {row}")
+    return cycles
+
+
+def suite_elab_scope_lifetime() -> None:
+    require(digest(fixture("compiler-lifetime/interposer.c").read_bytes()) ==
+            "b83f5c70719a9d33767060a05d796a75adba6c132d34291486a677a181730764",
+            "elab-scope-lifetime: interposer fixture hash changed")
+    require(digest(fixture("current/multi_compile_driver.talma").read_bytes()) ==
+            "6501b2949f517676f47d859410bf59ee7b2521f2c6c5a2398230a7610f6f2046",
+            "elab-scope-lifetime: driver source hash changed")
+    require(digest((ROOT / "current" / "src" / "compiler.talma").read_bytes()) ==
+            "88b334a5f5d8c90de521e0d7b93b9053f575d5183b315fd472493a8caeaeadb2",
+            "elab-scope-lifetime: compiler root source hash changed")
+    require(digest((ROOT / "current" / "lib" / "cmp" / "loader.talma").read_bytes()) ==
+            "6a0817f621320f88a63334257951c25b3d6f360617d735bb6a371f3f21d71d11",
+            "elab-scope-lifetime: loader source hash changed")
+    require(digest((ROOT / "current" / "lib" / "cmp" / "emit.talma").read_bytes()) ==
+            "f31d842242489c1b1930b99d3a29c8b0996a2b1f8be4c51e4b1f8eba1fdedd70",
+            "elab-scope-lifetime: emit source hash changed")
+    require(digest((ROOT / "current" / "lib" / "cmp" / "elab.talma").read_bytes()) ==
+            "7de042175474c50ed772ffa27dfe17ddaa0041ed2b472a7e160c54e826608d16",
+            "elab-scope-lifetime: child elab source hash changed")
+    child_elab_text = (ROOT / "current" / "lib" / "cmp" / "elab.talma").read_text(encoding="utf-8")
+    require("(export elaborate)" in child_elab_text,
+            "elab-scope-lifetime: child public export changed")
+    parent_state = es_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+    parent_elab_text = (parent_lib / "cmp" / "elab.talma").read_text(encoding="utf-8")
+    require("(export elaborate)" in parent_elab_text,
+            "elab-scope-lifetime: parent public export changed")
+    positive("es-ledger-provenance")
+
+    seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
+    parent_self = run_command([
+        str(parent_compiler), "-I", "current/lib", "current/src/compiler.talma",
+    ], cwd=ROOT)
+    child_self = run_command([
+        str(COMPILER), "-I", "current/lib", "current/src/compiler.talma",
+    ], cwd=ROOT)
+    require(parent_self.returncode == 0 and child_self.returncode == 0,
+            f"elab-scope-lifetime: self-compile failed parent={parent_self.returncode} child={child_self.returncode}")
+    require(parent_self.stdout == seed_bytes and child_self.stdout == seed_bytes,
+            "elab-scope-lifetime: parent/child self-compile output differs from seed")
+    positive("es-self-compile-provenance")
+
+    expected_out = b"elab scope ok\n"
+    parent_clif, _ = compile_source(
+        fixture("elab-scope/positive.talma"), "es-pos-parent",
+        compiler=parent_compiler, lib=parent_lib, link=False,
+    )
+    child_clif, child_bin = compile_fixture("elab-scope/positive.talma", "es-pos-child")
+    assert child_bin is not None
+    require(digest(child_clif.read_bytes()) ==
+            "444d4765d1a5dd4d6bfa7a60c16d5d2f3169763ebb9d62df54f701a9192449b1",
+            "elab-scope-lifetime: positive fixture CLIF hash changed")
+    require(parent_clif.read_bytes() == child_clif.read_bytes(),
+            "elab-scope-lifetime: parent/child positive fixture CLIF differ")
+    run = run_command([str(child_bin)])
+    require(run.returncode == 0 and run.stdout == expected_out,
+            f"elab-scope-lifetime: positive fixture output mismatch rc={run.returncode} out={run.stdout!r}")
+    positive("es-positive-fixture")
+
+    parent_pos_run, parent_pos_totals = cl_interposed_run([
+        str(parent_compiler), "-I", "current/lib", "tests/fixtures/elab-scope/positive.talma",
+    ], "es-pos-parent-interposed")
+    child_pos_run, child_pos_totals = cl_interposed_run([
+        str(COMPILER), "-I", "current/lib", "tests/fixtures/elab-scope/positive.talma",
+    ], "es-pos-child-interposed")
+    require(parent_pos_run.stdout == child_clif.read_bytes()
+            and child_pos_run.stdout == child_clif.read_bytes(),
+            "elab-scope-lifetime: positive interposer CLIF output differs")
+    require(parent_pos_totals == {
+        "malloc": 6087, "free": 534, "live": 5553, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 324728, "freed_requested_bytes": 124360,
+        "live_requested_bytes": 200368, "peak_live_requested_bytes": 289840,
+    }, f"elab-scope-lifetime: positive parent counts changed: {parent_pos_totals}")
+    require(child_pos_totals == {
+        "malloc": 6091, "free": 598, "live": 5493, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 325648, "freed_requested_bytes": 126720,
+        "live_requested_bytes": 198928, "peak_live_requested_bytes": 288400,
+    }, f"elab-scope-lifetime: positive child counts changed: {child_pos_totals}")
+    require(parent_pos_totals["live"] - child_pos_totals["live"] == 60
+            and parent_pos_totals["live_requested_bytes"] - child_pos_totals["live_requested_bytes"] == 1440,
+            "elab-scope-lifetime: positive scope reduction changed")
+    require(es_scope_live_symbols(parent_compiler, SCRATCH / "cl-report-es-pos-parent-interposed")
+            == {"D$$cmp_2felab$$scopeExtend": (60, 1440)},
+            "elab-scope-lifetime: positive parent scope attribution changed")
+    require(es_scope_live_symbols(COMPILER, SCRATCH / "cl-report-es-pos-child-interposed") == {},
+            "elab-scope-lifetime: positive child retains live scope cells")
+    parent_pos_second, parent_pos_totals_2 = cl_interposed_run([
+        str(parent_compiler), "-I", "current/lib", "tests/fixtures/elab-scope/positive.talma",
+    ], "es-pos-parent-interposed-2")
+    child_pos_second, child_pos_totals_2 = cl_interposed_run([
+        str(COMPILER), "-I", "current/lib", "tests/fixtures/elab-scope/positive.talma",
+    ], "es-pos-child-interposed-2")
+    require(parent_pos_second.stdout == parent_pos_run.stdout
+            and child_pos_second.stdout == child_pos_run.stdout
+            and parent_pos_totals_2 == parent_pos_totals
+            and child_pos_totals_2 == child_pos_totals,
+            "elab-scope-lifetime: positive two-run allocation/output mismatch")
+    positive("es-positive-interposer")
+
+    p_err = compile_proc("elab-scope/error.talma", compiler=parent_compiler, lib=parent_lib)
+    c_err = compile_proc("elab-scope/error.talma")
+    require(p_err.returncode == 1 and c_err.returncode == 1,
+            f"elab-scope-lifetime error: rc parent={p_err.returncode} child={c_err.returncode}")
+    require(p_err.stderr == c_err.stderr,
+            "elab-scope-lifetime error: parent/child diagnostic differs")
+    require(b"unbound variable" in c_err.stderr,
+            f"elab-scope-lifetime error: missing diagnostic: {c_err.stderr[:120]!r}")
+    require(not p_err.stdout and not c_err.stdout,
+            "elab-scope-lifetime error: rejected fixture emitted CLIF")
+    positive("es-error-diagnostic-parity")
+
+    parent_probe, parent_totals = cl_probe_run(parent_compiler, "es-probe-parent")
+    child_probe, child_totals = cl_probe_run(COMPILER, "es-probe-child")
+    require(parent_probe.stdout == child_probe.stdout,
+            "elab-scope-lifetime: parent/child fixed-probe output differs")
+    require(digest(child_probe.stdout) == "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+            f"elab-scope-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
+    require(parent_totals == {
+        "malloc": 9491, "free": 694, "live": 8797, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 483768, "freed_requested_bytes": 169264,
+        "live_requested_bytes": 314504, "peak_live_requested_bytes": 429712,
+    }, f"elab-scope-lifetime: parent fixed-probe baseline changed: {parent_totals}")
+    require(child_totals == {
+        "malloc": 9496, "free": 774, "live": 8722, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 485712, "freed_requested_bytes": 173008,
+        "live_requested_bytes": 312704, "peak_live_requested_bytes": 427912,
+    }, f"elab-scope-lifetime: child fixed-probe totals changed: {child_totals}")
+    require(parent_totals["live"] - child_totals["live"] == 75
+            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 1800,
+            "elab-scope-lifetime: fixed-probe scope reduction changed")
+    require(es_scope_live_symbols(parent_compiler, SCRATCH / "cl-report-es-probe-parent")
+            == {"D$$cmp_2felab$$scopeExtend": (75, 1800)},
+            "elab-scope-lifetime: fixed-probe parent attribution changed")
+    require(es_scope_live_symbols(COMPILER, SCRATCH / "cl-report-es-probe-child") == {},
+            "elab-scope-lifetime: fixed-probe child retains live scope cells")
+    parent_probe_2, parent_totals_2 = cl_probe_run(parent_compiler, "es-probe-parent-2")
+    child_probe_2, child_totals_2 = cl_probe_run(COMPILER, "es-probe-child-2")
+    require(parent_probe_2.stdout == parent_probe.stdout
+            and child_probe_2.stdout == child_probe.stdout
+            and parent_totals_2 == parent_totals
+            and child_totals_2 == child_totals,
+            "elab-scope-lifetime: fixed-probe two-run allocation/output mismatch")
+    positive("es-fixed-probe-interposer")
+
+    parent_self_run, parent_self_totals = cl_interposed_run([
+        str(parent_compiler), "-I", "current/lib", "current/src/compiler.talma",
+    ], "es-self-parent")
+    child_self_run, child_self_totals = cl_interposed_run([
+        str(COMPILER), "-I", "current/lib", "current/src/compiler.talma",
+    ], "es-self-child")
+    require(parent_self_run.stdout == seed_bytes and child_self_run.stdout == seed_bytes,
+            "elab-scope-lifetime: interposed self-compile output differs from seed")
+    require(parent_self_totals == {
+        "malloc": 1447285, "free": 117184, "live": 1330101, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 69648352, "freed_requested_bytes": 19526296,
+        "live_requested_bytes": 50122056, "peak_live_requested_bytes": 58464736,
+    }, f"elab-scope-lifetime: parent self totals changed: {parent_self_totals}")
+    require(child_self_totals == {
+        "malloc": 1447297, "free": 130977, "live": 1316320, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 69910392, "freed_requested_bytes": 20119080,
+        "live_requested_bytes": 49791312, "peak_live_requested_bytes": 58133992,
+    }, f"elab-scope-lifetime: child self totals changed: {child_self_totals}")
+    require(parent_self_totals["live"] - child_self_totals["live"] == 13781
+            and parent_self_totals["live_requested_bytes"] - child_self_totals["live_requested_bytes"] == 330744,
+            "elab-scope-lifetime: self-compile scope reduction changed")
+    require(es_scope_live_symbols(parent_compiler, SCRATCH / "cl-report-es-self-parent")
+            == {"D$$cmp_2felab$$scopeExtend": (13781, 330744)},
+            "elab-scope-lifetime: self-compile parent attribution changed")
+    require(es_scope_live_symbols(COMPILER, SCRATCH / "cl-report-es-self-child") == {},
+            "elab-scope-lifetime: self-compile child retains live scope cells")
+    parent_self_2, parent_self_totals_2 = cl_interposed_run([
+        str(parent_compiler), "-I", "current/lib", "current/src/compiler.talma",
+    ], "es-self-parent-2")
+    child_self_2, child_self_totals_2 = cl_interposed_run([
+        str(COMPILER), "-I", "current/lib", "current/src/compiler.talma",
+    ], "es-self-child-2")
+    require(parent_self_2.stdout == parent_self_run.stdout
+            and child_self_2.stdout == child_self_run.stdout
+            and parent_self_totals_2 == parent_self_totals
+            and child_self_totals_2 == child_self_totals,
+            "elab-scope-lifetime: self-compile two-run allocation/output mismatch")
+    positive("es-self-compile-attribution")
+
+    parent_driver_clif, parent_driver = cle_build_driver(
+        parent_state["driver"], parent_compiler, parent_lib, "es-parent",
+    )
+    child_driver_clif, child_driver = cle_build_driver(
+        fixture("current/multi_compile_driver.talma"), COMPILER, ROOT / "current" / "lib", "es-child",
+    )
+    require(parent_driver_clif.stat().st_size == 2513248
+            and digest(parent_driver_clif.read_bytes()) ==
+            "156585d5ff75542a0aa455902bfc3ae28520120c169bcf4435a24b28fc164283",
+            "elab-scope-lifetime: parent driver CLIF changed")
+    require(child_driver_clif.stat().st_size == 2515741
+            and digest(child_driver_clif.read_bytes()) ==
+            "e590386ed9121a798210cd7f7bbec6ab9924706e961469b65bfab1a672e8710c",
+            "elab-scope-lifetime: child driver CLIF changed")
+    direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "es-mc-direct", link=False)
+    direct_bytes = direct_clif.read_bytes()
+    parent_cycles_1 = es_run_driver_cycles(parent_driver, 6, "es-parent", direct_bytes)
+    parent_cycles_2 = es_run_driver_cycles(parent_driver, 6, "es-parent-2", direct_bytes)
+    child_cycles_1 = es_run_driver_cycles(child_driver, 6, "es-child", direct_bytes)
+    child_cycles_2 = es_run_driver_cycles(child_driver, 6, "es-child-2", direct_bytes)
+
+    def es_cycle_signature(cycles: dict[int, dict[str, int]]) -> dict[int, dict[str, int]]:
+        return {
+            cycle: {key: value for key, value in row.items() if key != "peak_rss_kib"}
+            for cycle, row in cycles.items()
+        }
+
+    require(es_cycle_signature(parent_cycles_1) == es_cycle_signature(parent_cycles_2)
+            and es_cycle_signature(child_cycles_1) == es_cycle_signature(child_cycles_2),
+            "elab-scope-lifetime: multi-compile two-run allocation mismatch")
+    for side, cycles, expected in (
+        ("parent", parent_cycles_1, (8796, 314472)),
+        ("child", child_cycles_1, (8721, 312672)),
+    ):
+        growth_blocks = cycles[1]["live"] - cycles[0]["live"]
+        growth_bytes = cycles[1]["live_requested_bytes"] - cycles[0]["live_requested_bytes"]
+        require((growth_blocks, growth_bytes) == expected,
+                f"elab-scope-lifetime: {side} per-cycle growth {(growth_blocks, growth_bytes)}")
+    for cycle in range(1, 7):
+        require(child_cycles_1[cycle]["live"] > child_cycles_1[cycle - 1]["live"]
+                and (child_cycles_1[cycle]["live_requested_bytes"]
+                     > child_cycles_1[cycle - 1]["live_requested_bytes"])
+                and (child_cycles_1[cycle]["peak_requested_bytes"]
+                     > child_cycles_1[cycle - 1]["peak_requested_bytes"])
+                and (child_cycles_1[cycle]["peak_rss_kib"]
+                     > child_cycles_1[cycle - 1]["peak_rss_kib"]),
+                f"elab-scope-lifetime: child growth/peak did not rise at cycle {cycle}")
+    positive("es-multi-compile-n6")
+
+    valgrind = shutil.which("valgrind")
+    require(valgrind is not None, "elab-scope-lifetime: valgrind is required")
+    probe_log = SCRATCH / "es-vg-probe.log"
+    probe_vg = run_command([
+        valgrind, "--leak-check=no", "--error-exitcode=99", f"--log-file={probe_log}",
+        str(COMPILER), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    require(probe_vg.returncode == 0, f"elab-scope-lifetime valgrind probe: rc={probe_vg.returncode}")
+    probe_log_text = probe_log.read_bytes() if probe_log.is_file() else b""
+    require(b"ERROR SUMMARY: 0 errors" in probe_log_text and b"Invalid " not in probe_log_text,
+            "elab-scope-lifetime valgrind probe: errors reported")
+    require(digest(probe_vg.stdout) == "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+            "elab-scope-lifetime valgrind probe: output differs")
+    positive("es-valgrind-probe")
+
+    vg_dir = SCRATCH / "es-vg-cycles"
+    if vg_dir.exists():
+        shutil.rmtree(vg_dir)
+    vg_dir.mkdir()
+    driver_log = SCRATCH / "es-vg-driver2.log"
+    env = os.environ.copy()
+    env["TALMA_MC_MAX_CYCLE"] = "2"
+    env["TALMA_MC_DIR"] = str(vg_dir)
+    driver_vg = run_command([
+        valgrind, "--leak-check=no", "--error-exitcode=99", f"--log-file={driver_log}",
+        str(child_driver), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT, env=env)
+    require(driver_vg.returncode == 0, f"elab-scope-lifetime valgrind driver: rc={driver_vg.returncode}")
+    driver_log_text = driver_log.read_bytes() if driver_log.is_file() else b""
+    require(b"ERROR SUMMARY: 0 errors" in driver_log_text and b"Invalid " not in driver_log_text,
+            "elab-scope-lifetime valgrind driver: invalid access reported")
+    vg_cycles = sorted(vg_dir.glob("cycle_*.clif"))
+    require(len(vg_cycles) == 3
+            and all(path.read_bytes() == direct_bytes for path in vg_cycles),
+            "elab-scope-lifetime valgrind driver: cycle outputs missing or differing")
+    positive("es-valgrind-driver2")
+
+    parent_full_log = SCRATCH / "es-vg-full-parent-probe.log"
+    parent_full = run_command([
+        valgrind, "--leak-check=full", "--show-leak-kinds=all",
+        f"--log-file={parent_full_log}",
+        str(parent_compiler), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    require(parent_full.returncode == 0,
+            f"elab-scope-lifetime full parent probe: rc={parent_full.returncode}")
+    child_full_log = SCRATCH / "es-vg-full-child-probe.log"
+    child_full = run_command([
+        valgrind, "--leak-check=full", "--show-leak-kinds=all",
+        f"--log-file={child_full_log}",
+        str(COMPILER), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    require(child_full.returncode == 0,
+            f"elab-scope-lifetime full child probe: rc={child_full.returncode}")
+    require(digest(parent_full.stdout) == "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790"
+            and digest(child_full.stdout) == "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+            "elab-scope-lifetime full probe: output differs")
+    parent_full_text = parent_full_log.read_bytes() if parent_full_log.is_file() else b""
+    child_full_text = child_full_log.read_bytes() if child_full_log.is_file() else b""
+    require(b"definitely lost:" in parent_full_text and b"indirectly lost:" in parent_full_text
+            and b"Invalid " not in parent_full_text,
+            "elab-scope-lifetime full parent probe: summary/invalid access missing")
+    require(b"definitely lost:" in child_full_text and b"indirectly lost:" in child_full_text
+            and b"Invalid " not in child_full_text,
+            "elab-scope-lifetime full child probe: summary/invalid access missing")
+    parent_loss_bytes, parent_loss_blocks = lp_valgrind_loss_totals(parent_full_text, "parent probe")
+    child_loss_bytes, child_loss_blocks = lp_valgrind_loss_totals(child_full_text, "child probe")
+    require((parent_loss_bytes, parent_loss_blocks) == (314504, 8797)
+            and (child_loss_bytes, child_loss_blocks) == (312704, 8722),
+            f"elab-scope-lifetime full probe totals: parent={(parent_loss_bytes, parent_loss_blocks)} child={(child_loss_bytes, child_loss_blocks)}")
+    require(parent_loss_bytes - child_loss_bytes == 1800
+            and parent_loss_blocks - child_loss_blocks == 75,
+            f"elab-scope-lifetime full probe reduction mismatch: {(parent_loss_bytes - child_loss_bytes, parent_loss_blocks - child_loss_blocks)}")
+    full_dir = SCRATCH / "es-vg-full-cycles"
+    if full_dir.exists():
+        shutil.rmtree(full_dir)
+    full_dir.mkdir()
+    full_driver_log = SCRATCH / "es-vg-full-driver2.log"
+    env = os.environ.copy()
+    env["TALMA_MC_MAX_CYCLE"] = "2"
+    env["TALMA_MC_DIR"] = str(full_dir)
+    full_driver = run_command([
+        valgrind, "--leak-check=full", "--show-leak-kinds=all",
+        f"--log-file={full_driver_log}",
+        str(child_driver), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT, env=env)
+    require(full_driver.returncode == 0,
+            f"elab-scope-lifetime full driver: rc={full_driver.returncode}")
+    full_driver_text = full_driver_log.read_bytes() if full_driver_log.is_file() else b""
+    require(b"definitely lost:" in full_driver_text and b"indirectly lost:" in full_driver_text
+            and b"Invalid " not in full_driver_text,
+            "elab-scope-lifetime full driver: summary/invalid access missing")
+    driver_loss_bytes, driver_loss_blocks = lp_valgrind_loss_totals(full_driver_text, "driver")
+    require((driver_loss_bytes, driver_loss_blocks) == (938016, 26163),
+            f"elab-scope-lifetime full driver totals: {(driver_loss_bytes, driver_loss_blocks)}")
+    full_cycles = sorted(full_dir.glob("cycle_*.clif"))
+    require(len(full_cycles) == 3
+            and all(path.read_bytes() == direct_bytes for path in full_cycles),
+            "elab-scope-lifetime full driver: cycle outputs missing or differing")
+    positive("es-valgrind-full-summaries")
+
+    free_old = (
+        "(defn scopeFreeOwnedGo ((lst i64) (i i64) (n i64)) i64\n"
+        "  (if (icmpEq i n)\n"
+        "      0\n"
+        "      (let e (listGet lst i)\n"
+        "        (let _ (free e)\n"
+        "          (scopeFreeOwnedGo lst (iadd i 1) n)))))"
+    )
+    free_nofree = (
+        "(defn scopeFreeOwnedGo ((lst i64) (i i64) (n i64)) i64\n"
+        "  (if (icmpEq i n)\n"
+        "      0\n"
+        "      (let e (listGet lst i)\n"
+        "        (let _ 0\n"
+        "          (scopeFreeOwnedGo lst (iadd i 1) n)))))"
+    )
+    free_double = (
+        "(defn scopeFreeOwnedGo ((lst i64) (i i64) (n i64)) i64\n"
+        "  (if (icmpEq i n)\n"
+        "      0\n"
+        "      (let e (listGet lst i)\n"
+        "        (let _ (let _ (free e) (free e))\n"
+        "          (scopeFreeOwnedGo lst (iadd i 1) n)))))"
+    )
+    scope_old = (
+        "(defn scopeExtend ((parent i64) (np i64) (nl i64) (owner i64)) i64\n"
+        "  (let cell (tuple parent np nl)\n"
+        "    (let _ (listPush owner cell)\n"
+        "      cell)))"
+    )
+    scope_stale = (
+        "(defn scopeExtend ((parent i64) (np i64) (nl i64) (owner i64)) i64\n"
+        "  (let cell (tuple parent np nl)\n"
+        "    (let _ (listPush owner cell)\n"
+        "      (let _ (free cell)\n"
+        "        cell))))"
+    )
+    order_old = (
+        "(defn elaborate ((forms i64) (vt i64)) i64\n"
+        "  (let fns (fnTableNew)\n"
+        "    (let data (listNew 16)\n"
+        "      (let _ (elaboratePass1 forms 0 (listLen forms) fns data vt)\n"
+        "        (let owner (listNew 16)\n"
+        "          (let defns (elaboratePass2 forms 0 (listLen forms) fns data vt (listNew 16) owner)\n"
+        "            (let _ (scopeFreeOwned owner)\n"
+        "              (program fns data defns))))))))"
+    )
+    order_new = (
+        "(defn elaborate ((forms i64) (vt i64)) i64\n"
+        "  (let fns (fnTableNew)\n"
+        "    (let data (listNew 16)\n"
+        "      (let _ (elaboratePass1 forms 0 (listLen forms) fns data vt)\n"
+        "        (let owner (listNew 16)\n"
+        "          (let _ (scopeFreeOwned owner)\n"
+        "            (let defns (elaboratePass2 forms 0 (listLen forms) fns data vt (listNew 16) owner)\n"
+        "              (program fns data defns))))))))"
+    )
+
+    # Fire-on-fault: removed scope-cell free leaks all 75 probe scope cells.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/elab.talma", free_old, free_nofree),
+    ], "es-fault-nofree")
+    nofree_run, totals = cl_interposed_run([
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "es-fault-nofree")
+    require(nofree_run.stdout == child_probe.stdout,
+            "elab-scope-lifetime fault-nofree: output differs")
+    require(totals == {
+        "malloc": 9496, "free": 699, "live": 8797, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 485712, "freed_requested_bytes": 171208,
+        "live_requested_bytes": 314504, "peak_live_requested_bytes": 429712,
+    }, f"es-fault-nofree: mutant counts {totals}")
+    require(es_scope_live_symbols(mutant, SCRATCH / "cl-report-es-fault-nofree")
+            == {"D$$cmp_2felab$$scopeExtend": (75, 1800)},
+            "es-fault-nofree: mutant scope attribution changed")
+    fault("es-fault-nofree")
+
+    # Fire-on-fault: duplicated scope-cell free rejected by Interposer
+    # double_free and Valgrind Invalid free.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/elab.talma", free_old, free_double),
+    ], "es-fault-double")
+    double_run, totals = cl_interposed_run([
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "es-fault-double")
+    require(double_run.stdout == child_probe.stdout,
+            "elab-scope-lifetime fault-double: output differs")
+    require(totals == {
+        "malloc": 9496, "free": 774, "live": 8722, "invalid_free": 0, "double_free": 75,
+        "requested_bytes": 485712, "freed_requested_bytes": 173008,
+        "live_requested_bytes": 312704, "peak_live_requested_bytes": 427912,
+    }, f"es-fault-double: mutant counts {totals}")
+    double_log = SCRATCH / "es-vg-double.log"
+    double_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={double_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/elab-scope/positive.talma",
+    ], cwd=ROOT)
+    double_text = double_log.read_bytes() if double_log.is_file() else b""
+    require(double_proc.returncode != 0 and re.search(rb"Invalid free", double_text) is not None,
+            "es-fault-double: Valgrind did not reject invalid free")
+    fault("es-fault-double")
+
+    # Fire-on-fault: freeing each scope cell immediately after registration
+    # leaves the parent chain stale; Valgrind rejects invalid access.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/elab.talma", scope_old, scope_stale),
+    ], "es-fault-stale")
+    stale_log = SCRATCH / "es-vg-stale.log"
+    stale_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={stale_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/elab-scope/positive.talma",
+    ], cwd=ROOT)
+    stale_text = stale_log.read_bytes() if stale_log.is_file() else b""
+    require(stale_proc.returncode != 0
+            and re.search(rb"Invalid (read|write)", stale_text) is not None,
+            "es-fault-stale: Valgrind did not reject invalid access")
+    fault("es-fault-stale")
+
+    # Fire-on-fault: releasing the scope registry before body elaboration
+    # frees the registry and scope cells before their last readers; Valgrind
+    # rejects invalid access.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/elab.talma", order_old, order_new),
+    ], "es-fault-order")
+    order_log = SCRATCH / "es-vg-order.log"
+    order_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={order_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/elab-scope/positive.talma",
+    ], cwd=ROOT)
+    order_text = order_log.read_bytes() if order_log.is_file() else b""
+    require(order_proc.returncode != 0
+            and re.search(rb"Invalid (read|write)", order_text) is not None,
+            "es-fault-order: Valgrind did not reject invalid access")
+    fault("es-fault-order")
+
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -10588,6 +11216,7 @@ SUITES = (
     ("raw-scratch-lifetime", suite_raw_scratch_lifetime),
     ("loader-pair-lifetime", suite_loader_pair_lifetime),
     ("emit-structure-lifetime", suite_emit_structure_lifetime),
+    ("elab-scope-lifetime", suite_elab_scope_lifetime),
 )
 
 
