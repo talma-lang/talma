@@ -125,7 +125,7 @@ def fault_compiler(relative: str, old: bytes, new: bytes, tag: str, *, all_occur
 
 def spliced_json(fixture: Path, tag: str, library: Path = JSON_LIB) -> Path:
     destination = SCRATCH / f"{tag}.talma"
-    destination.write_bytes(library.read_bytes() + b"\n" + fixture.read_bytes())
+    destination.write_bytes(b"(trusted)\n" + library.read_bytes() + b"\n" + fixture.read_bytes())
     return destination
 
 
@@ -300,7 +300,7 @@ def v6() -> None:
         changed = original if size == 16 else original.replace(b"(let n 16", f"(let n {size}".encode(), 1)
         require(size == 16 or changed != original, f"V6: size substitution failed for {size}")
         source = SCRATCH / f"legacy-v6-{size}.talma"
-        source.write_bytes(changed)
+        source.write_bytes(b"(trusted)\n" + changed)
         _, binary = build(source, f"legacy-v6-{size}")
         proc, counts = run_mc(binary)
         require(proc.returncode == 0 and counts[0] == 4 and counts[3] - 2 * size - 24 == 80,
@@ -311,7 +311,7 @@ def v6() -> None:
     )
     changed = original.replace(b"(let n 16", b"(let n 256", 1)
     source = SCRATCH / "legacy-v6-fault.talma"
-    source.write_bytes(changed)
+    source.write_bytes(b"(trusted)\n" + changed)
     _, binary = build(source, "legacy-v6-fault", compiler=compiler)
     _, counts = run_mc(binary)
     require(counts[3] - 2 * 256 - 24 != 80, "V6: malloc-size fault was accepted")

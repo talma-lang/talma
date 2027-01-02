@@ -1,0 +1,1 @@
+(defn main () i32 (let _ (storeI64 0 0) 0))

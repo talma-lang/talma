@@ -1,0 +1,2 @@
+(defn main () i32 (let p (malloc 8) 0))
+(extern "malloc" ((size i64)) ptr)

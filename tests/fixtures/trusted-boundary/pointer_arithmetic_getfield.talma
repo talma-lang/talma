@@ -1,0 +1,5 @@
+(use "std/buffer")
+(defn main () i32
+  (let b (bufNew 8)
+    (let t (tuple (mkBufferData b) 1)
+      (let _ (iadd (getField t 0) 8) 0))))

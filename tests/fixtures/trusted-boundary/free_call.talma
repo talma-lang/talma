@@ -1,0 +1,2 @@
+(defn main () i32 (let _ (free 0) 0))
+(extern "free" ((p ptr)) ptr)

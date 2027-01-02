@@ -1,0 +1,1 @@
+(defn main () i32 (let _ (formatInt 1 0 1 10) 0))

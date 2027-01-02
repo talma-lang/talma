@@ -644,7 +644,8 @@ def run_check(seed, src, lib, scratch, asm, parent_seed=None, parent_asm=None, p
             f"({len(emitted)} bytes sha256 {sha256_bytes(emitted)} vs "
             f"{len(seed_bytes)} bytes sha256 {sha256_bytes(seed_bytes)})"
         )
-    fixture = scratch / "check_single_250.talma"
+    fixture = scratch / "tests" / "fixtures" / "harness" / "compiler-engine" / "check_single_250.talma"
+    fixture.parent.mkdir(parents=True, exist_ok=True)
     gen_single(fixture, 250)
     c1 = compile_capture(compiler, fixture)
     c2 = compile_capture(compiler, fixture)
@@ -799,7 +800,8 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
     # Scaling fixtures.
     fixtures = []
     for m in (250, 500, 1000):
-        path = scratch / f"single_{m}.talma"
+        path = scratch / "tests" / "fixtures" / "harness" / "compiler-engine" / f"single_{m}.talma"
+        path.parent.mkdir(parents=True, exist_ok=True)
         gen_single(path, m)
         fixtures.append({
             "label": f"single M={m}",
@@ -812,7 +814,8 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
         })
     for k in (10, 20, 40):
         per = 25
-        mod_dir = scratch / f"mod_{k}"
+        mod_dir = scratch / "tests" / "fixtures" / "harness" / "compiler-engine" / f"mod_{k}"
+        mod_dir.mkdir(parents=True, exist_ok=True)
         gen_modules(mod_dir, k, per)
         fixtures.append({
             "label": f"modules K={k} per={per}",

@@ -1,0 +1,1 @@
+(defn main () i32 (if (trusted) 1 0))

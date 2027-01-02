@@ -1,0 +1,3 @@
+(defn main () i32
+  (let x (trusted)
+    (let _ (loadI8 0) 0)))

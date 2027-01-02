@@ -296,7 +296,7 @@ def fault_source(source: Path, tag: str) -> Path:
     if changed == data:
         raise BehaviorError(f"fault mutation matched no root main in {source.name}")
     path = SCRATCH / f"{tag}.fault.talma"
-    path.write_bytes(changed)
+    path.write_bytes(b"(trusted)\n" + changed)
     return path
 
 
@@ -413,7 +413,8 @@ def expect_compile_error(source: Path, needle: str) -> None:
 
 def check_modules() -> int:
     faults = 0
-    fault_modules = SCRATCH / "modules-fault"
+    fault_modules = SCRATCH / "tests" / "fixtures" / "modules"
+    fault_modules.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(MODULES, fault_modules)
     for name, (relative, include_dirs, expected) in sorted(MODULE_POSITIVE.items()):
         source = MODULES / relative
@@ -459,13 +460,13 @@ def check_modules() -> int:
         raise BehaviorError("root without main emitted a main symbol")
     positive()
     fault_root = SCRATCH / "root-no-main-fault.talma"
-    fault_root.write_bytes(root_no_main.read_bytes() + b"\n(defn main () i32 0)\n")
+    fault_root.write_bytes(b"(trusted)\n" + root_no_main.read_bytes() + b"\n(defn main () i32 0)\n")
     fault_clif, _ = compile_source(fault_root, "module-root-no-main-fault", link=False)
     if b"function %main(" not in fault_clif.read_bytes():
         raise BehaviorError("root-main fault was accepted")
     faults += 1
 
-    good_stdin = run_command([str(COMPILER)], input_data=(MODULES / "stdin_repr.talma").read_bytes())
+    good_stdin = run_command([str(COMPILER)], input_data=b"(trusted) " + (MODULES / "stdin_repr.talma").read_bytes())
     if good_stdin.returncode != 0 or not good_stdin.stdout:
         raise BehaviorError("stdin positive fixture failed")
     positive()
@@ -742,9 +743,11 @@ def check_workloads() -> int:
     faults += 1
     print("behavior workloads: broken clang fails closed")
 
-    clang_fault_root = SCRATCH / "workloads-clang-fault"
-    if clang_fault_root.exists():
-        shutil.rmtree(clang_fault_root)
+    clang_fault_root = SCRATCH / "workloads-clang-fault" / "benchmarks" / "workloads"
+    clang_root_parent = SCRATCH / "workloads-clang-fault"
+    if clang_root_parent.exists():
+        shutil.rmtree(clang_root_parent)
+    clang_fault_root.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(ROOT / "benchmarks" / "workloads", clang_fault_root)
     clang_c = clang_fault_root / "literal_search" / "literal_search.c"
     clang_data = clang_c.read_text(encoding="utf-8")
@@ -770,7 +773,11 @@ def check_workloads() -> int:
     faults += 1
     print("behavior workloads: clang-only output divergence fails before timing")
 
-    fault_root = SCRATCH / "workloads-fault"
+    fault_root_parent = SCRATCH / "workloads-fault"
+    if fault_root_parent.exists():
+        shutil.rmtree(fault_root_parent)
+    fault_root = fault_root_parent / "benchmarks" / "workloads"
+    fault_root.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(ROOT / "benchmarks" / "workloads", fault_root)
     source = fault_root / "literal_search" / "literal_search.talma"
     data = source.read_bytes()
@@ -783,9 +790,11 @@ def check_workloads() -> int:
     if fault.returncode == 0:
         raise BehaviorError("workload output fault was accepted")
     faults += 1
-    safe_fault_root = SCRATCH / "workloads-safe-fault"
-    if safe_fault_root.exists():
-        shutil.rmtree(safe_fault_root)
+    safe_fault_root_parent = SCRATCH / "workloads-safe-fault"
+    if safe_fault_root_parent.exists():
+        shutil.rmtree(safe_fault_root_parent)
+    safe_fault_root = safe_fault_root_parent / "benchmarks" / "workloads"
+    safe_fault_root.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(ROOT / "benchmarks" / "workloads", safe_fault_root)
     safe_talma = safe_fault_root / "literal_search" / "safe" / "literal_search.talma"
     safe_talma.unlink()
@@ -881,8 +890,8 @@ def check_parent_workload_roots() -> int:
         shutil.rmtree(scratch)
     parent_stdlib = scratch / "parent-stdlib"
     child_stdlib = scratch / "child-stdlib"
-    parent_workloads = scratch / "parent-workloads"
-    child_workloads = scratch / "child-workloads"
+    parent_workloads = scratch / "parent-tree" / "tests" / "fixtures" / "harness" / "parent-workloads" / "parent"
+    child_workloads = scratch / "child-tree" / "tests" / "fixtures" / "harness" / "parent-workloads" / "child"
     for root, module, function in (
         (parent_stdlib, "parent_only", "parentOnly"),
         (child_stdlib, "child_only", "childOnly"),
@@ -965,7 +974,8 @@ def check_parent_workload_roots() -> int:
         with_option(command, "--parent-stdlib-root", child_stdlib),
         "module not found",
     )
-    bad_workloads = scratch / "bad-workloads"
+    bad_workloads = scratch / "bad-tree" / "tests" / "fixtures" / "harness" / "parent-workloads" / "child"
+    bad_workloads.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(child_workloads, bad_workloads)
     (bad_workloads / "literal_search" / "literal_search.c").write_text(
         '#include <stdio.h>\nint main(void) { fputs("bad", stdout); return 0; }\n',
