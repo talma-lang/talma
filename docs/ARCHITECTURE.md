@@ -217,6 +217,27 @@ from live collections stdlib and safe workloads. Falsifier: a live collections
 stdlib or safe-workload site that needs the identity-drop binding or a local
 `putB`/`putA` wrapper, or a leak or double free in the ownership tests.
 
+### Compiler ownership and root-drop record
+
+The remaining compiler lifetime classes after tier `compiler-lifetime-raw-scratch`
+are recorded in `docs/OWNERSHIP_ROOT_DROP.md`. The record defines the owning root
+graph, declared persistent roots with bounds, shared-handle and slice-lifetime
+rules, safe release order and phase boundaries, cycle handling, staged release
+projections, and the source-level interim release rules that the typed waist
+ownership/borrow pass must later enforce.
+
+Current source-level releases remain interim mechanisms; the general destination
+remains the typed core-IR ownership/borrow analysis between elaboration and
+RC/drop insertion above `cmp/emit`. F049 and F070 stay `carried`, and T-C3 stays
+`not met`.
+
+Trap-path policy is fixed: traps are noreturn process exits, including generated
+`exit 136`/`exit 137` traps and fatal diagnostics. No owned-token drop is
+required on a trap path, dead-arm drop placement applies only to non-trap arms,
+and leak closure applies to normal-completing paths only. Revisit the policy
+only if traps become recoverable or embeddable. The root-drop design adds no
+language, compiler, or runtime change beyond the trusted base.
+
 ## Benchmark and measurement boundary
 
 The workload and compiler benchmark runners are in `benchmarks/`. The root
