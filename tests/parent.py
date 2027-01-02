@@ -1121,11 +1121,11 @@ RAW_TRANSITION_ADDED_FUNCTIONS = (
     "talmaDropT$$std_2fresult$$Result$StringView$T$$std_2ferror$$Error",
 )
 RAW_TRANSITION_ADDED_HASHES = {
-    "literal_search": "a84523cc911c20a081c4f2f70e2663224db6497ee918543400c8b44d4e5427c2",
-    "expr_interp": "a84523cc911c20a081c4f2f70e2663224db6497ee918543400c8b44d4e5427c2",
-    "json_filter": "a84523cc911c20a081c4f2f70e2663224db6497ee918543400c8b44d4e5427c2",
-    "sort_map": "a84523cc911c20a081c4f2f70e2663224db6497ee918543400c8b44d4e5427c2",
-    "dir_walk": "e751f148870cdc20feb9b1516e2b9a55626facf3949479dd6c9963836a4b54f7",
+    "literal_search": "d510f698b2da82db69e7e6ab65801c248e299715fe9f96c948098433b31745dd",
+    "expr_interp": "d510f698b2da82db69e7e6ab65801c248e299715fe9f96c948098433b31745dd",
+    "json_filter": "d510f698b2da82db69e7e6ab65801c248e299715fe9f96c948098433b31745dd",
+    "sort_map": "d510f698b2da82db69e7e6ab65801c248e299715fe9f96c948098433b31745dd",
+    "dir_walk": "b44ed62e458d5141982ef3bac6efdeb2c7fa6d227d3e411e57ac8a42a58ee35e",
 }
 RAW_TRANSITION_TYPE_TAG_TRANSITION = {
     "v$$std_2fstat$$MkStat": (b"iconst.i64 102", b"iconst.i64 100"),

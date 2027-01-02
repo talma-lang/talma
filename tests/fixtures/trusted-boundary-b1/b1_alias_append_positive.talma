@@ -1,0 +1,46 @@
+; Aliased Buffer views with source ranges beyond the destination length.
+(use "std/buffer")
+
+(defn fail ((c i32)) i32
+  (let _ (bufNewFilled -1 0)
+    c))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (fail 1)))
+
+(defn checkGrowthAlias () i32
+  (let a (bufAppendView (bufNew 10) (stringSlice "ABCDE" 0 5))
+    (let c (bufPushByte a 70)
+      (let d (bufAppendBuffer a c 0 6)
+        (let _ (mustEq (bufLen d) 11)
+          (let _ (mustEq (bufByte d 0) 65)
+            (let _ (mustEq (bufByte d 5) 65)
+              (let _ (mustEq (bufByte d 10) 70)
+                (mustEq (bufFree d) 0)))))))))
+
+(defn checkNoGrowthOverlap () i32
+  (let a (bufAppendView (bufNew 10) (stringSlice "ABCDE" 0 5))
+    (let c (bufPushByte a 70)
+      (let d (bufAppendBuffer a c 3 3)
+        (let _ (mustEq (bufLen d) 8)
+          (let _ (mustEq (bufByte d 5) 68)
+            (let _ (mustEq (bufByte d 6) 69)
+              (let _ (mustEq (bufByte d 7) 70)
+                (mustEq (bufFree d) 0)))))))))
+
+(defn checkShorterAlias () i32
+  (let a (bufAppendView (bufNew 10) (stringSlice "ABCDE" 0 5))
+    (let c (bufPushByte a 70)
+      (let e (bufAppendBuffer c a 0 5)
+        (let _ (mustEq (bufLen e) 11)
+          (let _ (mustEq (bufByte e 0) 65)
+            (let _ (mustEq (bufByte e 5) 70)
+              (let _ (mustEq (bufByte e 10) 69)
+                (mustEq (bufFree e) 0)))))))))
+
+(defn main () i32
+  (let a (checkGrowthAlias)
+    (if (icmpEq a 0)
+        (let b (checkNoGrowthOverlap)
+          (if (icmpEq b 0) (checkShorterAlias) b))
+        a)))

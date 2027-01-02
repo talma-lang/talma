@@ -2991,11 +2991,11 @@
   (sliceEqCstr p l (addrOf mlNameArgIntoBuffer)))
 
 (defn mlEnvBind ((env i64) (p i64) (l i64) (shape i64)) i64
-  (if (iand (icmpEq shape 0) (icmpEq (mlEnvFind env p l) 0))
-      (if (icmpEq (mlArgIntoBufferNameP p l) 1)
-          (mlRawRegAlloc (tuple env p l 102))
-          env)
-      (mlRawRegAlloc (tuple env p l shape))))
+  (if (iand (icmpEq shape 0) (icmpEq (mlArgIntoBufferNameP p l) 1))
+      (mlRawRegAlloc (tuple env p l 102))
+      (if (iand (icmpEq shape 0) (icmpEq (mlEnvFind env p l) 0))
+          env
+          (mlRawRegAlloc (tuple env p l shape)))))
 
 
 (defn mlRawHeadKind ((p i64) (l i64)) i64

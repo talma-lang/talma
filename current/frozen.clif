@@ -69504,49 +69504,53 @@ block0(v0: i64, v1: i64):
 }
 
 function %D$$cmp_2floader$$mlEnvBind(i64, i64, i64, i64) -> i64 tail {
-    sig0 = (i64, i64, i64) -> i64 tail
-    fn0 = %D$$cmp_2floader$$mlEnvFind sig0
-    sig1 = (i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2floader$$mlArgIntoBufferNameP sig1
-    sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2floader$$mlRawRegAlloc sig2
-    sig3 = (i64) -> i64 system_v
-    fn3 = %malloc sig3
+    sig0 = (i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlArgIntoBufferNameP sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlRawRegAlloc sig1
+    sig2 = (i64) -> i64 system_v
+    fn2 = %malloc sig2
+    sig3 = (i64, i64, i64) -> i64 tail
+    fn3 = %D$$cmp_2floader$$mlEnvFind sig3
 block0(v0: i64, v1: i64, v2: i64, v3: i64):
     v4 = iconst.i64 0
     v5 = icmp eq v3, v4
     v6 = sextend.i64 v5
-    v7 = call fn0(v0, v1, v2)
-    v8 = iconst.i64 0
+    v7 = call fn0(v1, v2)
+    v8 = iconst.i64 1
     v9 = icmp eq v7, v8
     v10 = sextend.i64 v9
     v11 = band v6, v10
     brif v11, block1, block2
 block1:
-    v12 = call fn1(v1, v2)
-    v13 = iconst.i64 1
-    v14 = icmp eq v12, v13
-    v15 = sextend.i64 v14
-    brif v15, block3, block4
-block3:
-    v16 = iconst.i64 102
-    v17 = iconst.i64 32
-    v18 = call fn3(v17)
-    store.i64 v0, v18
-    store.i64 v1, v18+8
-    store.i64 v2, v18+16
-    store.i64 v16, v18+24
-    return_call fn2(v18)
-block4:
-    return v0
+    v12 = iconst.i64 102
+    v13 = iconst.i64 32
+    v14 = call fn2(v13)
+    store.i64 v0, v14
+    store.i64 v1, v14+8
+    store.i64 v2, v14+16
+    store.i64 v12, v14+24
+    return_call fn1(v14)
 block2:
-    v19 = iconst.i64 32
-    v20 = call fn3(v19)
-    store.i64 v0, v20
-    store.i64 v1, v20+8
-    store.i64 v2, v20+16
-    store.i64 v3, v20+24
-    return_call fn2(v20)
+    v15 = iconst.i64 0
+    v16 = icmp eq v3, v15
+    v17 = sextend.i64 v16
+    v18 = call fn3(v0, v1, v2)
+    v19 = iconst.i64 0
+    v20 = icmp eq v18, v19
+    v21 = sextend.i64 v20
+    v22 = band v17, v21
+    brif v22, block3, block4
+block3:
+    return v0
+block4:
+    v23 = iconst.i64 32
+    v24 = call fn2(v23)
+    store.i64 v0, v24
+    store.i64 v1, v24+8
+    store.i64 v2, v24+16
+    store.i64 v3, v24+24
+    return_call fn1(v24)
 }
 
 function %D$$cmp_2floader$$mlRawHeadKind(i64, i64) -> i64 tail {
