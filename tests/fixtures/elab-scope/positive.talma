@@ -1,0 +1,52 @@
+; elab-scope-lifetime positive fixture: exercises elaboration scope cells
+; created by scopeExtend through function parameters, single and destructured
+; let binders, lambda parameters, fn-rec self binding, match/pattern binders,
+; and nested scopes with shadowing. Expected stdout is "elab scope ok\n" and
+; exit 0.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes msg "elab scope ok\n")
+(data Choice (One (v i64)) (Two (v i64)))
+
+(defn addParams ((x i64) (y i64)) i64
+  (iadd x y))
+
+(defn shadowAndDestructure ((x i64)) i64
+  (let x (iadd x 1)
+    (let (a b) (tuple x 5)
+      (let a (iadd a b)
+        (let c (iadd x a)
+          (iadd a c))))))
+
+(defn choiceVal ((c Choice)) i64
+  (match c
+    ((One v) (let w (iadd v 1) w))
+    ((Two v) (let w (isub v 1) w))
+    (_ 30)))
+
+(defn recSum ((n i64)) i64
+  (let f (fn-rec rec ((k i64) (acc i64)) i64
+           (if (icmpEq k 0)
+               acc
+               (rec (isub k 1) (iadd acc k))))
+    (f n 0)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let h (fn ((v i64)) i64 (let z (iadd v 2) z))
+    (let a (addParams 3 4)
+      (let b (shadowAndDestructure 3)
+        (let c (choiceVal (one 5))
+          (let d (choiceVal (two 5))
+            (let e (recSum 4)
+              (let f1 (h 6)
+                (let base 1
+                  (let base (iadd base 2)
+                    (let ok (iand (icmpEq a 7)
+                              (iand (icmpEq b 22)
+                                (iand (icmpEq c 6)
+                                  (iand (icmpEq d 4)
+                                    (iand (icmpEq e 10)
+                                      (iand (icmpEq f1 8)
+                                            (icmpEq base 3)))))))
+                      (let _ (write 1 (addrOf msg) 14)
+                        (if ok (exit 0) (exit 2))))))))))))))

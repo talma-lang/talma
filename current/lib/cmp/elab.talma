@@ -6,6 +6,7 @@
 (use "cmp/data")
 (export elaborate)
 (extern "malloc"  ((size i64))                  ptr)
+(extern "free"    ((p ptr))                    ptr)
 
 
 
@@ -94,8 +95,31 @@
 (defn scopeEmpty () i64 0)
 
 
-(defn scopeExtend ((parent i64) (np i64) (nl i64)) i64
-  (tuple parent np nl))
+; Scope phase-local owner registry. Each fresh scope cell from scopeExtend
+; is recorded once in the per-elaboration owner list and released once by
+; value after the last scope lookup and body elaboration, before elaborate
+; returns. The registry list final backing and state cell are freed in the
+; same elaboration phase; net live is zero. Parent handles and name slices
+; are borrowed views and are never freed through a scope cell.
+(defn scopeExtend ((parent i64) (np i64) (nl i64) (owner i64)) i64
+  (let cell (tuple parent np nl)
+    (let _ (listPush owner cell)
+      cell)))
+
+(defn scopeFreeOwnedGo ((lst i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet lst i)
+        (let _ (free e)
+          (scopeFreeOwnedGo lst (iadd i 1) n)))))
+
+(defn scopeFreeOwned ((lst i64)) i64
+  (let n (listLen lst)
+    (let _ (scopeFreeOwnedGo lst 0 n)
+      (let data (listData lst)
+        (let _ (free data)
+          (let _ (free lst)
+            0))))))
 
 
 (defn scopeContains ((s i64) (np i64) (nl i64)) i64
@@ -277,33 +301,33 @@
 ; --- Pass 2: body elaboration --------------------------------------------
 
 ; Make a scope from a Param list -- chains scope cells together.
-(defn scopeFromParams ((params i64)) i64
-  (scopeFromParamsGo params 0 (listLen params) (scopeEmpty)))
+(defn scopeFromParams ((params i64) (owner i64)) i64
+  (scopeFromParamsGo params 0 (listLen params) (scopeEmpty) owner))
 
 
-(defn scopeFromParamsGo ((params i64) (i i64) (n i64) (sc i64)) i64
+(defn scopeFromParamsGo ((params i64) (i i64) (n i64) (sc i64) (owner i64)) i64
   (if (icmpEq i n)
       sc
       (let p (listGet params i)
         (scopeFromParamsGo params (iadd i 1) n
-                              (scopeExtend sc (pNp p) (pNl p))))))
+                              (scopeExtend sc (pNp p) (pNl p) owner) owner))))
 
 
 ; The expression elaborator. `cur-conv` is the calling convention of the
 ; defn currently being elaborated; `tail` is whether this expression
 ; sits in tail position. Returns a Term tuple.
 ; Default branch is SList: must classify by its head identifier.
-(defn elabExpr ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+(defn elabExpr ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (owner i64)) i64
   (match s
     ((SInt _ _ value)         (tLitInt value))
     ((SIdent _ _ _ _)         (elabVar s sc))
     ((SString line col _ _)   (lexDie line col (addrOf errStringPos)))
     ((SByteList line col _ _) (lexDie line col (addrOf errBytesPos)))
-    ((SList _ _ _ _)          (elabForm s sc fns data vt curConv tail))
+    ((SList _ _ _ _)          (elabForm s sc fns data vt curConv tail owner))
     ; Mandatory _ per T7 §2b; structurally unreachable because every
     ; Surface variant is enumerated above. Forwards to elabForm, which
     ; would die with its own diagnostic on a malformed Surface node.
-    (_                        (elabForm s sc fns data vt curConv tail))))
+    (_                        (elabForm s sc fns data vt curConv tail owner))))
 
 
 (defn elabVar ((s Surface) (sc i64)) i64
@@ -312,37 +336,37 @@
       (tVar (sIdentPtr s) (sIdentLen s))))
 
 
-(defn elabForm ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+(defn elabForm ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (owner i64)) i64
   (if (icmpEq (sListCount s) 0)
       (lexDie (sLine s) (sCol s) (addrOf errEmptyList))
       (let head (formItem s 0)
         (if (icmpNe (sTag head) (tagSIdent))
             (lexDie (sLine head) (sCol head) (addrOf errNotHead))
-            (elabFormGo s head sc fns data vt curConv tail)))))
+            (elabFormGo s head sc fns data vt curConv tail owner)))))
 
 
-(defn elabFormGo ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+(defn elabFormGo ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (owner i64)) i64
   (if (sidentEqCstr head (addrOf kwLet))
-      (elabLet s sc fns data vt curConv tail)
+      (elabLet s sc fns data vt curConv tail owner)
   (if (sidentEqCstr head (addrOf kwIf))
-      (elabIf s sc fns data vt curConv tail)
+      (elabIf s sc fns data vt curConv tail owner)
   (if (sidentEqCstr head (addrOf kwSwitch))
-      (elabSwitch s sc fns data vt curConv tail)
+      (elabSwitch s sc fns data vt curConv tail owner)
   (if (sidentEqCstr head (addrOf kwMatch))
-      (elabMatch s sc fns data vt curConv tail)
+      (elabMatch s sc fns data vt curConv tail owner)
   (if (sidentEqCstr head (addrOf kwTuple))
-      (elabTuple s sc fns data vt curConv)
+      (elabTuple s sc fns data vt curConv owner)
   (if (sidentEqCstr head (addrOf kwGetfield))
-      (elabGetfield s sc fns data vt curConv)
+      (elabGetfield s sc fns data vt curConv owner)
   (if (sidentEqCstr head (addrOf kwAddrof))
       (elabAddrof s data)
   (if (sidentEqCstr head (addrOf kwFn))
-      (elabLambda s sc fns data vt)
+      (elabLambda s sc fns data vt owner)
   (if (sidentEqCstr head (addrOf kwFnRec))
-      (elabLambdaRec s sc fns data vt)
+      (elabLambdaRec s sc fns data vt owner)
   (if (isBuiltin (sIdentPtr head) (sIdentLen head))
-      (elabBuiltin s head sc fns data vt curConv)
-      (elabCall s head sc fns data vt curConv tail))))))))))))
+      (elabBuiltin s head sc fns data vt curConv owner)
+      (elabCall s head sc fns data vt curConv tail owner))))))))))))
 
 
 ; Mint a position-derived temporary name "__t-<line>-<col>" as a (ptr,len)
@@ -402,7 +426,7 @@
 ; Arity gate: (fn (params) ret-type body) has 4 items including
 ; the head. Three operand slots: param-list (SList), ret-type
 ; (Surface — primitive, named, or FnType form), body (Surface).
-(defn elabLambda ((s Surface) (sc i64) (fns i64) (data i64) (vt i64)) i64
+(defn elabLambda ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (owner i64)) i64
   (if (icmpNe (sListCount s) 4)
       (lexDie (sLine s) (sCol s) (addrOf errFnArity))
       (let params (parseParams (formItem s 1) vt)
@@ -410,8 +434,8 @@
           ; T13: extend sc with params via scopeFromParamsGo's
           ; initial-sc accumulator. Was T12's (scopeFromParams
           ; params) which discarded sc.
-          (let bodySc (scopeFromParamsGo params 0 (listLen params) sc)
-            (let body (elabExpr (formItem s 3) bodySc fns data vt (ccTail) 1)
+          (let bodySc (scopeFromParamsGo params 0 (listLen params) sc owner)
+            (let body (elabExpr (formItem s 3) bodySc fns data vt (ccTail) 1 owner)
               (let lnB (lambdaName (sLine s) (sCol s))
                 (let lnp (bufData lnB)
                   (let lnl (bufLen lnB)
@@ -436,7 +460,7 @@
 ; Arity gate: (fn-rec name (params) ret-type body) has 5 items
 ; including the head — one more than (fn ...). Item 1 is the
 ; self-name SIdent.
-(defn elabLambdaRec ((s Surface) (sc i64) (fns i64) (data i64) (vt i64)) i64
+(defn elabLambdaRec ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (owner i64)) i64
   (if (icmpNe (sListCount s) 5)
       (lexDie (sLine s) (sCol s) (addrOf errFnRecArity))
       (let nameE (formItem s 1)
@@ -451,9 +475,9 @@
                     ; capture analysis (crwTerm's TLambda arm) seeds
                     ; tEnv with the self-name → ownFnType so the body
                     ; walker doesn't record it as a capture.
-                    (let scWithParams (scopeFromParamsGo params 0 (listLen params) sc)
-                      (let bodySc (scopeExtend scWithParams snp snl)
-                        (let body (elabExpr (formItem s 4) bodySc fns data vt (ccTail) 1)
+                    (let scWithParams (scopeFromParamsGo params 0 (listLen params) sc owner)
+                      (let bodySc (scopeExtend scWithParams snp snl owner)
+                        (let body (elabExpr (formItem s 4) bodySc fns data vt (ccTail) 1 owner)
                           (let lnB (lambdaName (sLine s) (sCol s))
                             (let lnp (bufData lnB)
                               (let lnl (bufLen lnB)
@@ -473,27 +497,27 @@
 ; binders is the SList of binder SIdents; n is its count.
 (defn elabDestructureLet ((s Surface) (binders Surface) (n i64) (valTerm Term)
                             (sc i64) (fns i64) (data i64) (vt i64)
-                            (curConv CallConv) (tail i64)) i64
+                            (curConv CallConv) (tail i64) (owner i64)) i64
   (let tnB (gensymName (sLine s) (sCol s))
     (let tnp (bufData tnB)
       (let tnl (bufLen tnB)
-        (let sc1 (scopeExtend sc tnp tnl)
+        (let sc1 (scopeExtend sc tnp tnl owner)
           ; Validate every binder is an SIdent and add to scope.
-          (let sc2 (destructScopeExtend binders n 0 sc1)
-            (let body (elabExpr (formItem s 3) sc2 fns data vt curConv tail)
+          (let sc2 (destructScopeExtend binders n 0 sc1 owner)
+            (let body (elabExpr (formItem s 3) sc2 fns data vt curConv tail owner)
               (tLet tnp tnl valTerm
                 (buildDestructBinds binders n 0 tnp tnl body)))))))))
 
 
 ; Walk binders; check each is an SIdent; extend scope. Returns extended scope.
-(defn destructScopeExtend ((binders Surface) (n i64) (i i64) (sc i64)) i64
+(defn destructScopeExtend ((binders Surface) (n i64) (i i64) (sc i64) (owner i64)) i64
   (if (icmpEq i n)
       sc
       (let it (loadI64 (iadd (sListItems binders) (imul i 8)))
         (if (icmpNe (sTag it) (tagSIdent))
             (lexDie (sLine it) (sCol it) (addrOf errLetBinder))
             (destructScopeExtend binders n (iadd i 1)
-                                   (scopeExtend sc (sIdentPtr it) (sIdentLen it)))))))
+                                   (scopeExtend sc (sIdentPtr it) (sIdentLen it) owner) owner)))))
 
 
 ; Fold from the right: innermost expression is `body`, wrap each binder
@@ -510,18 +534,18 @@
                  rest)))))
 
 
-(defn elabLet ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+(defn elabLet ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (owner i64)) i64
   (if (icmpNe (sListCount s) 4)
       (lexDie (sLine s) (sCol s) (addrOf errLetArity))
       (let binderE (formItem s 1)
-        (let val (elabExpr (formItem s 2) sc fns data vt curConv 0)
+        (let val (elabExpr (formItem s 2) sc fns data vt curConv 0 owner)
           (if (icmpEq (sTag binderE) (tagSIdent))
               ; Single-name path (unchanged from T2).
               (let np (sIdentPtr binderE)
                 (let nl (sIdentLen binderE)
                   (let body (elabExpr (formItem s 3)
-                                       (scopeExtend sc np nl)
-                                       fns data vt curConv tail)
+                                       (scopeExtend sc np nl owner)
+                                       fns data vt curConv tail owner)
                     (tLet np nl val body))))
               ; Destructuring path.
               (if (icmpNe (sTag binderE) (tagSList))
@@ -529,46 +553,46 @@
                   (let n (sListCount binderE)
                     (if (icmpEq n 0)
                         (lexDie (sLine binderE) (sCol binderE) (addrOf errLetEmpty))
-                        (elabDestructureLet s binderE n val sc fns data vt curConv tail)))))))))
+                        (elabDestructureLet s binderE n val sc fns data vt curConv tail owner)))))))))
 
 
-(defn elabIf ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+(defn elabIf ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (owner i64)) i64
   (if (icmpNe (sListCount s) 4)
       (lexDie (sLine s) (sCol s) (addrOf errIfArity))
-      (let cond  (elabExpr (formItem s 1) sc fns data vt curConv 0)
-        (let thenB (elabExpr (formItem s 2) sc fns data vt curConv tail)
-          (let elseB (elabExpr (formItem s 3) sc fns data vt curConv tail)
+      (let cond  (elabExpr (formItem s 1) sc fns data vt curConv 0 owner)
+        (let thenB (elabExpr (formItem s 2) sc fns data vt curConv tail owner)
+          (let elseB (elabExpr (formItem s 3) sc fns data vt curConv tail owner)
             (tIf cond thenB elseB))))))
 
 
-(defn elabSwitch ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+(defn elabSwitch ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (owner i64)) i64
   (if (icmpNe (sListCount s) 4)
       (lexDie (sLine s) (sCol s) (addrOf errSwitchArity))
-      (let scr (elabExpr (formItem s 1) sc fns data vt curConv 0)
+      (let scr (elabExpr (formItem s 1) sc fns data vt curConv 0 owner)
         (let casesE (formItem s 2)
           (if (icmpNe (sTag casesE) (tagSList))
               (lexDie (sLine casesE) (sCol casesE) (addrOf errCasesList))
               (let cases (elabCases (sListItems casesE) (sListCount casesE)
                                      sc fns data vt curConv tail
-                                     (listNew 4))
-                (let def (elabExpr (formItem s 3) sc fns data vt curConv tail)
+                                     (listNew 4) owner)
+                (let def (elabExpr (formItem s 3) sc fns data vt curConv tail owner)
                   (tSwitch scr (listData cases) (listLen cases) def))))))))
 
 
-(defn elabCases ((items i64) (n i64) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (acc i64)) i64
-  (elabCasesGo items n 0 sc fns data vt curConv tail acc))
+(defn elabCases ((items i64) (n i64) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (acc i64) (owner i64)) i64
+  (elabCasesGo items n 0 sc fns data vt curConv tail acc owner))
 
 
-(defn elabCasesGo ((items i64) (n i64) (i i64) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (acc i64)) i64
+(defn elabCasesGo ((items i64) (n i64) (i i64) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (acc i64) (owner i64)) i64
   (if (icmpEq i n)
       acc
       (let caseE (loadI64 (iadd items (imul i 8)))
-        (let cell (elabOneCase caseE sc fns data vt curConv tail acc)
+        (let cell (elabOneCase caseE sc fns data vt curConv tail acc owner)
           (elabCasesGo items n (iadd i 1) sc fns data vt curConv tail
-                         (listPush acc cell))))))
+                         (listPush acc cell) owner)))))
 
 
-(defn elabOneCase ((caseE Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (seen i64)) i64
+(defn elabOneCase ((caseE Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (seen i64) (owner i64)) i64
   (if (icmpNe (sTag caseE) (tagSList))
       (lexDie (sLine caseE) (sCol caseE) (addrOf errCaseShape))
       (if (icmpNe (sListCount caseE) 2)
@@ -579,7 +603,7 @@
                 (let v (sIntValue tagE)
                   (let _ (checkNoDupTag seen v tagE)
                     (let body (elabExpr (loadI64 (iadd (sListItems caseE) 8))
-                                         sc fns data vt curConv tail)
+                                         sc fns data vt curConv tail owner)
                       (caseCell v body)))))))))
 
 
@@ -642,16 +666,16 @@
 
 
 ; Extend `sc` with each non-_ binder from a pattern's binder slice.
-(defn matchScopeExtend ((items i64) (n i64) (i i64) (sc i64)) i64
+(defn matchScopeExtend ((items i64) (n i64) (i i64) (sc i64) (owner i64)) i64
   (if (icmpEq i n)
       sc
       (let bI (loadI64 (iadd items (imul i 8)))
         (if (icmpNe (sTag bI) (tagSIdent))
             (lexDie (sLine bI) (sCol bI) (addrOf errPattern))
             (if (isUnderscore bI)
-                (matchScopeExtend items n (iadd i 1) sc)
+                (matchScopeExtend items n (iadd i 1) sc owner)
                 (matchScopeExtend items n (iadd i 1)
-                                    (scopeExtend sc (sIdentPtr bI) (sIdentLen bI))))))))
+                                    (scopeExtend sc (sIdentPtr bI) (sIdentLen bI) owner) owner))))))
 
 
 ; Build the binder-let chain for one arm: wraps `inner` outward as
@@ -707,7 +731,7 @@
 ; consistency against `expectedTnp/Tnl`. Returns the caseCell.
 (defn elabMatchArm ((armForm Surface) (sc i64) (fns i64) (data i64) (vt i64)
                       (curConv CallConv) (tail i64) (tnp i64) (tnl i64)
-                      (expectedTnp i64) (expectedTnl i64)) i64
+                      (expectedTnp i64) (expectedTnl i64) (owner i64)) i64
   (if (icmpNe (sTag armForm) (tagSList))
       (lexDie (sLine armForm) (sCol armForm) (addrOf errMatchArm))
       (if (icmpNe (sListCount armForm) 2)
@@ -736,9 +760,9 @@
                                                       (addrOf errVariantCrossType))
                                             (let binders (iadd (sListItems pat) 8)
                                               (let _ (checkPatternBinders binders nBinders 0)
-                                                (let scExt (matchScopeExtend binders nBinders 0 sc)
+                                                (let scExt (matchScopeExtend binders nBinders 0 sc owner)
                                                   (let body (elabExpr (loadI64 (iadd (sListItems armForm) 8))
-                                                                       scExt fns data vt curConv tail)
+                                                                       scExt fns data vt curConv tail owner)
                                                     (let wrapped (buildMatchBinds binders nBinders 0 1
                                                                                     tnp tnl entry body)
                                                       (caseCell (veTag entry) wrapped))))))))))))))))))))
@@ -749,7 +773,7 @@
 ; non-default arms share parent type.
 (defn elabMatchArms ((items i64) (n i64) (i i64) (sc i64) (fns i64) (data i64) (vt i64)
                        (curConv CallConv) (tail i64) (tnp i64) (tnl i64)
-                       (expectedTnp i64) (expectedTnl i64) (cases i64)) i64
+                       (expectedTnp i64) (expectedTnl i64) (cases i64) (owner i64)) i64
   (if (icmpEq i n)
       ; Reached end without finding a default arm.
       (lexDie 0 0 (addrOf errMissingDefault))
@@ -759,10 +783,10 @@
             (if (icmpNe (iadd i 1) n)
                 (lexDie (sLine armForm) (sCol armForm) (addrOf errDefaultNotLast))
                 (elabExpr (loadI64 (iadd (sListItems armForm) 8))
-                                        sc fns data vt curConv tail))
+                                        sc fns data vt curConv tail owner))
             ; Non-default arm: elaborate, record parent type from first arm.
             (let cell (elabMatchArm armForm sc fns data vt curConv tail
-                                       tnp tnl expectedTnp expectedTnl)
+                                       tnp tnl expectedTnp expectedTnl owner)
               ; If this is the first non-default arm, capture its parent
               ; type to validate subsequent arms.
               (let entry (vtFind vt
@@ -774,7 +798,7 @@
                   (let newTnl (if (icmpEq expectedTnp 0) (veTnl entry) expectedTnl)
                     (let _ (listPush cases cell)
                       (elabMatchArms items n (iadd i 1) sc fns data vt
-                                     curConv tail tnp tnl newTnp newTnl cases))))))))))
+                                     curConv tail tnp tnl newTnp newTnl cases owner))))))))))
 
 
 ; (match <scr> <arm>...) lowering. Required arity: at least 3 (match,
@@ -782,10 +806,10 @@
 ; because the missing-default check inside elabMatchArms catches the
 ; "no arms" case via errMissingDefault (scanning to end without finding
 ; a default fires that error).
-(defn elabMatch ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+(defn elabMatch ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (owner i64)) i64
   (if (icmpLt (sListCount s) 3)
       (lexDie (sLine s) (sCol s) (addrOf errMatchArity))
-      (let scrTerm (elabExpr (formItem s 1) sc fns data vt curConv 0)
+      (let scrTerm (elabExpr (formItem s 1) sc fns data vt curConv 0 owner)
         (let tnB (gensymName (sLine s) (sCol s))
           (let tnp (bufData tnB)
             (let tnl (bufLen tnB)
@@ -795,7 +819,7 @@
                 (let defBody (elabMatchArms armsItems nArms 0
                                                          sc fns data vt curConv tail
                                                          tnp tnl 0 0
-                                                         casesList)
+                                                         casesList owner)
                 ; R1: choose the tag expression. If the matched type carries an
                 ; immediate variant (B-i, via typeHasImmediateVariant on the first
                 ; case's parent type) the scrutinee may be (id<<1)|1 — use the
@@ -829,26 +853,26 @@
               (typeHasImmediateVariant vt (veTnp e) (veTnl e)))))))
 
 
-(defn elabTuple ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv)) i64
+(defn elabTuple ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (owner i64)) i64
   (let items (sListItems s)
     (let n (isub (sListCount s) 1)         ; skip 'tuple' head
-      (let els (elabArgs items 1 (sListCount s) sc fns data vt curConv (listNew 4))
+      (let els (elabArgs items 1 (sListCount s) sc fns data vt curConv (listNew 4) owner)
         (tTuple (listData els) n)))))
 
 
-(defn elabArgs ((items i64) (i i64) (end i64) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (acc i64)) i64
+(defn elabArgs ((items i64) (i i64) (end i64) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (acc i64) (owner i64)) i64
   (if (icmpEq i end)
       acc
       (let arg (elabExpr (loadI64 (iadd items (imul i 8)))
-                          sc fns data vt curConv 0)
+                          sc fns data vt curConv 0 owner)
         (elabArgs items (iadd i 1) end sc fns data vt curConv
-                   (listPush acc arg)))))
+                   (listPush acc arg) owner))))
 
 
-(defn elabGetfield ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv)) i64
+(defn elabGetfield ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (owner i64)) i64
   (if (icmpNe (sListCount s) 3)
       (lexDie (sLine s) (sCol s) (addrOf errGetfieldAr))
-      (let tup (elabExpr (formItem s 1) sc fns data vt curConv 0)
+      (let tup (elabExpr (formItem s 1) sc fns data vt curConv 0 owner)
         (let idxE (formItem s 2)
           (if (icmpNe (sTag idxE) (tagSInt))
               (lexDie (sLine idxE) (sCol idxE) (addrOf errGfInt))
@@ -869,10 +893,10 @@
                 (tAddrOf np nl)))))))
 
 
-(defn elabBuiltin ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv)) i64
+(defn elabBuiltin ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (owner i64)) i64
   (let items (sListItems s)
     (let n (isub (sListCount s) 1)
-      (let args (elabArgs items 1 (sListCount s) sc fns data vt curConv (listNew 4))
+      (let args (elabArgs items 1 (sListCount s) sc fns data vt curConv (listNew 4) owner)
         (tBuiltin (sIdentPtr head) (sIdentLen head)
                    (listData args) n)))))
 
@@ -906,7 +930,7 @@
 ; TCallIndirect with a TVar callee whenever the head is in
 ; scope. Future-tier readers should consult this comment for
 ; the dispatch.
-(defn elabCall ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+(defn elabCall ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (owner i64)) i64
   (let np (sIdentPtr head)
     (let nl (sIdentLen head)
       (if (icmpNe (scopeContains sc np nl) 0)
@@ -914,7 +938,7 @@
           ;     with a TVar callee. Type-checking validates
           ;     argument types via tcCallIndirect against the
           ;     callee variable's FnType.
-          (elabCallIndirectVar s head sc fns data vt curConv)
+          (elabCallIndirectVar s head sc fns data vt curConv owner)
           (let entry (fnFind fns np nl)
             (if (icmpEq entry 0)
                 (lexDie (sLine head) (sCol head) (addrOf errUnknownFn))
@@ -923,7 +947,7 @@
                     (if (icmpNe n (listLen (fnSigParams sig)))
                         (lexDie (sLine head) (sCol head) (addrOf errArity))
                         (let args (elabArgs (sListItems s) 1 (sListCount s)
-                                             sc fns data vt curConv (listNew 4))
+                                             sc fns data vt curConv (listNew 4) owner)
                           (if (sliceEqCstr np nl (addrOf kwBufGrowCap))
                               ; (2) T11 dogfood: by-name indirect
                               ;     call. Distinct path from T12's
@@ -939,12 +963,12 @@
 ; type-check time against the callee's FnType (the FnSig isn't
 ; available here at elab time). Per C1: always TCallIndirect,
 ; never TTailCallIndirect.
-(defn elabCallIndirectVar ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv)) i64
+(defn elabCallIndirectVar ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (owner i64)) i64
   (let np (sIdentPtr head)
     (let nl (sIdentLen head)
       (let n (isub (sListCount s) 1)
         (let args (elabArgs (sListItems s) 1 (sListCount s)
-                             sc fns data vt curConv (listNew 4))
+                             sc fns data vt curConv (listNew 4) owner)
           (tCallIndirect (tVar np nl) (listData args) n))))))
 
 
@@ -994,13 +1018,13 @@
 ; bound to the source name we're elaborating). Re-parsing the param
 ; list here to build the lexical scope is fine: it's O(params) per defn,
 ; trivial in practice.
-(defn elabDefnBody ((form Surface) (fns i64) (data i64) (vt i64)) i64
+(defn elabDefnBody ((form Surface) (fns i64) (data i64) (vt i64) (owner i64)) i64
   (let nameE (expectIdent (formItem form 1))
     (let np (sIdentPtr nameE)
       (let nl (sIdentLen nameE)
-        (let sc (scopeFromParams (parseParams (formItem form 2) vt))
+        (let sc (scopeFromParams (parseParams (formItem form 2) vt) owner)
           (let curConv (defnConv np nl)
-            (let body (elabExpr (formItem form 4) sc fns data vt curConv 1)
+            (let body (elabExpr (formItem form 4) sc fns data vt curConv 1 owner)
               ; T13: user defns have empty captures and takesClosure=0
               ; at elab time. The lift pre-pass walks the program and
               ; sets takesClosure=1 for any defn (user or lifted)
@@ -1028,8 +1052,10 @@
   (let fns (fnTableNew)
     (let data (listNew 16)
       (let _ (elaboratePass1 forms 0 (listLen forms) fns data vt)
-        (let defns (elaboratePass2 forms 0 (listLen forms) fns data vt (listNew 16))
-          (program fns data defns))))))
+        (let owner (listNew 16)
+          (let defns (elaboratePass2 forms 0 (listLen forms) fns data vt (listNew 16) owner)
+            (let _ (scopeFreeOwned owner)
+              (program fns data defns))))))))
 
 
 (defn elaboratePass1 ((forms i64) (i i64) (n i64) (fns i64) (data i64) (vt i64)) i64
@@ -1039,11 +1065,11 @@
         (elaboratePass1 forms (iadd i 1) n fns data vt))))
 
 
-(defn elaboratePass2 ((forms i64) (i i64) (n i64) (fns i64) (data i64) (vt i64) (acc i64)) i64
+(defn elaboratePass2 ((forms i64) (i i64) (n i64) (fns i64) (data i64) (vt i64) (acc i64) (owner i64)) i64
   (if (icmpEq i n)
       acc
       (let f (listGet forms i)
         (if (isFormNamed f (addrOf kwDefn))
             (elaboratePass2 forms (iadd i 1) n fns data vt
-                             (listPush acc (elabDefnBody f fns data vt)))
-            (elaboratePass2 forms (iadd i 1) n fns data vt acc)))))
+                             (listPush acc (elabDefnBody f fns data vt owner)) owner)
+            (elaboratePass2 forms (iadd i 1) n fns data vt acc owner)))))
