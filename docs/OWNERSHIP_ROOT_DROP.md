@@ -502,17 +502,78 @@ recoverable traps, an owned raw-handle type, a new primitive or intrinsic, or
 core-IR pass implementation, that stage stops and surfaces the requirement
 instead of adding it under this record.
 
+## Post-design attribution corrections (recorded/derived versus fresh)
+
+The design values in this record are recorded or derived at `a989c8d` and are
+not rewritten. The baseline table, self-compile class table, residual sub-bucket
+table, owning-root graph, release order, trap-path policy, staged split,
+expected-effect projections, and arithmetic text above stay unchanged. This
+section records later fresh attribution and provenance corrections for F098,
+F100, and F099, plus the stage 3c STOP status for F101.
+
+### F098 loader environment pair self bucket
+
+The loader environment pair self bucket 13,046 blocks / 208,736 bytes in the
+self-compile class table is recorded/derived at `a989c8d` and is not a fresh
+`a989c8d` measurement. Fresh `nm -n` source-read attribution is 12,592 blocks /
+201,472 bytes on the pre-edit current tree, 12,593 / 201,488 with the elab
+`extern "free"` line restored, and 12,638 / 202,208 on the edited loader
+source at `85ff5aa`. The fresh-vs-recorded delta is derived from those values
+and is not a change to the design bucket.
+
+The 45-block / 1,536-byte elab extern-removal self-total offset is separate
+from that attribution distinction. Restoring the removed elab `extern "free"`
+line reproduces the recorded self-compile total 1,381,005 blocks / 51,274,392
+bytes with a byte-identical seed.
+
+### F100 scopeExtend self bucket
+
+The `scopeExtend` self bucket 13,586 blocks / 326,064 bytes in the stage 3 row
+is recorded/derived at `a989c8d` and is not a fresh `68af2f86` measurement.
+Fresh parent-on-child-source attribution at `68af2f86` measures 13,738 blocks /
+329,712 bytes pre-edit and 13,781 / 330,744 edited. The fresh-vs-recorded delta
+is +152 blocks / +3,648 bytes (derived: 13,738 - 13,586 = 152; 329,712 -
+326,064 = 3,648). Editing `elab.talma` adds scope-attributed source delta
++43 blocks / +1,032 bytes plus non-scope +2,063 blocks / +80,696 bytes; the
+measured child is 1,316,320 blocks / 49,791,312 bytes. Stage 3a removal is
+exactly 75 blocks / 1,800 bytes on the fixed probe. The recorded bucket
+13,586 / 326,064 is not presented as a fresh measurement.
+
+### F099 residual state
+
+Fresh parent-probe attribution at `85ff5aa` lists
+`D$$cmp_2ftypes$$fnTableNew` 1 block / 16 bytes in the graph/other raw residual
+bucket, not in the design residual sub-buckets. The fresh non-stage-2 residual
+total is 449 blocks / 11,160 bytes versus the 448 / 11,120 frontier residual
+(1 block / 40 bytes above). The recorded 24-byte excess of the sub-bucket sum
+over the 18,176-byte frontier residual remains unresolved. Stage 3a leaves
+373 blocks / 9,320 bytes; stage 3b leaves the fixed-probe residual unchanged.
+F099 remains open, and the 24-byte excess is not assigned to a class without
+measured attribution.
+
+### Stage 3c STOP status
+
+Stage 3c `compiler-lifetime-t-env` at
+`37b4622536c4511a7dc6909466679f8854cd3a4e` stays unmerged after failing the
+seven-row engine gate; no post-measurement allowance is granted or implied; the
+fixed design contract is unchanged. The STOP record, fresh `tEnvExtend`
+attribution, seven failing engine rows, and F101 status are in
+`docs/PROFILE_COMPILER_LIFETIME.md` and `docs/FINDINGS.md`.
+
 ## References and tracked status
 
-- `docs/PROFILE_COMPILER_LIFETIME.md`: current #126 record and remaining
-  candidate lists; points here for the root-drop design.
+- `docs/PROFILE_COMPILER_LIFETIME.md`: current stage 3c STOP status and
+  historical tier records and remaining candidate lists; points here for the
+  root-drop design.
 - `docs/ARCHITECTURE.md`: ownership and runtime model, module map,
   borrow-mutator convention, and waist destination.
-- `docs/FINDINGS.md`: F049 and F070 stay `carried`; no closure claim.
+- `docs/FINDINGS.md`: F049 and F070 stay `carried`; F098 and F100 are resolved
+  by `stage3c-stop-record`; F099 and F101 stay open; no closure claim for
+  F049/F070.
 - `docs/PERFORMANCE_MILESTONE.md`: T-C3 stays `not met`; steady-state
   definition and persistent-state enumeration requirement are unchanged.
 - `arcs/prereqs/OWNERSHIP-MODEL.md` and `arcs/prereqs/OWNED-STORAGE.md`:
   current rule summaries for single-owner explicit release, borrowed raw
   pointers and slices, and drop-tracked storage.
-- `docs/INDEX.md`: deferred note; this increment did not edit the index
-  because the allowed-path set excludes it.
+- `docs/INDEX.md`: current documentation index entry for this design record,
+  its post-design attribution corrections, and the stage 3c STOP pointer.

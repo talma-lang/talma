@@ -1,6 +1,39 @@
 # Compiler lifetime and steady-state profile
 
-## Current record: compiler-lifetime-rc-scratch tier on compiler-lifetime-elab-structures
+## Current status: stage 3c STOP and attribution corrections
+
+This current-status section records the main baseline at `66510265b8e162609475ee1dc044fd80875b598d` (PR #132, tier `compiler-lifetime-rc-scratch`), the unmerged stage 3c `compiler-lifetime-t-env` STOP branch at `37b4622536c4511a7dc6909466679f8854cd3a4e`, and the F098/F100 attribution corrections resolved by `stage3c-stop-record`.
+
+| item | value |
+|---|---|
+| baseline main | `66510265b8e162609475ee1dc044fd80875b598d` (PR #132, tier `compiler-lifetime-rc-scratch`); tree clean |
+| baseline seed | `current/frozen.clif` 2,517,853 bytes sha256 `0c27e679f9207f69430dd6343d1d7263dbece0cf2f958ceed4685012bc399eca` |
+| fixed probe | 8,722 blocks / 312,704 bytes |
+| per-cycle growth | 8,721 blocks / 312,672 bytes |
+| gate | 977 positive / 631 fault arms |
+| tracked status | F049 `carried`; F070 `carried`; T-C3 `not met`; F098 `resolved`; F099 `open`; F100 `resolved`; F101 `open` |
+| stage 3c branch | `compiler-lifetime-t-env` at `37b4622536c4511a7dc6909466679f8854cd3a4e`, parent `66510265b8e162609475ee1dc044fd80875b598d`, seed 2,520,295 bytes sha256 `5e70f2e1b81242e4aeb2d0490663d95ee3c4b18ac94d49e4566633b66b5f6fac`, unmerged, no PR, no tag |
+| stage 3c status | STOP on the seven-row deterministic Callgrind engine gate; no post-measurement allowance granted or implied; fixed design contract unchanged |
+
+The historical tier records below label F098, F099, and F100 `open`; those fields describe the tier at that time and are superseded for F098 and F100 by this current section, while F099 remains open.
+
+### Stage 3c STOP and F101
+
+The stage 3c branch `compiler-lifetime-t-env` implements the chartered `tEnvExtend` owner-registry mechanism in `types.talma`/`typecheck.talma`/`rc.talma`. The STOP note records fixed point, output parity, and Valgrind cleanliness preserved; fixed probe 8,722 / 312,704 to 8,572 / 307,904 (-150 / -4,800); and self reduction -29,007 / -928,224 on the same child source.
+
+Fresh `tEnvExtend` attribution is design recorded/derived 28,492 blocks / 911,744 bytes, fresh pre-edit 28,943 / 926,176, and fresh edited 29,007 / 928,224. The derived deltas are pre-edit minus design +451 / +14,432, edited minus pre-edit +64 / +2,048, and edited minus design +515 / +16,480.
+
+All seven deterministic Callgrind engine rows fail `delta * 1000 <= parent` at the existing +0.10% allowance: controlled-input +0.1938%, M=250 +0.2143%, M=500 +0.2064%, M=1000 +0.1958%, modules K=10 +0.2493%, K=20 +0.2245%, and K=40 +0.2064%.
+
+The recorded cause from the STOP note, not a fresh measurement in `stage3c-stop-record`, is mandatory per-cell `listPush` recording plus per-cell libc `free` and registry backing growth/release; allocator cost dominates and the implementer found no in-contract change that removes it. No post-measurement allowance was pre-declared or granted; the +0.10% gate is not weakened; the branch remains unmerged and inspection-only.
+
+### Attribution corrections and F099
+
+F098 and F100 are resolved by `stage3c-stop-record` with pointers to the post-design corrections section in `docs/OWNERSHIP_ROOT_DROP.md`. F098 records the loader environment pair self bucket 13,046 / 208,736 as recorded/derived and not a fresh `a989c8d` measurement, fresh `nm -n` source-read attribution 12,592 / 201,472 pre-edit (12,593 / 201,488 with the elab extern line restored) and 12,638 / 202,208 edited at `85ff5aa`, and the separate 45-block / 1,536-byte elab extern-removal self-total provenance offset. F100 records the `scopeExtend` self bucket 13,586 / 326,064 as recorded/derived and not a fresh `68af2f86` measurement, fresh parent-on-child-source attribution 13,738 / 329,712 pre-edit and 13,781 / 330,744 edited, fresh-vs-recorded delta +152 / +3,648, and scope-attributed source delta +43 / +1,032 plus non-scope +2,063 / +80,696.
+
+F099 remains open with `D$$cmp_2ftypes$$fnTableNew` 1 block / 16 bytes in the fresh parent-probe attribution at `85ff5aa` (graph/other raw residual bucket), fresh non-stage-2 residual 449 / 11,160 versus the 448 / 11,120 frontier residual, and the unresolved 24-byte excess between the 18,200-byte sub-bucket sum and the 18,176-byte frontier residual; stage 3a leaves 373 / 9,320 and stage 3b leaves the fixed-probe residual unchanged. F101 is open with the stage 3c STOP recorded.
+
+## Historical compiler-lifetime-rc-scratch tier record on compiler-lifetime-elab-structures
 
 This section records the fresh parent/child compiler lifetime measurement at `5fe462e30ee8497d203afaced56edb7871a7e4b6` (parent tier `compiler-lifetime-elab-structures`, annotated tag `tier/compiler-lifetime-elab-structures`, parent seed 2,515,482 bytes sha256 `70de460c9896a02b7ff7a6960afa5668c4b28611cd7b5406ce962872db3df3ec`) and the measured result of tier `compiler-lifetime-rc-scratch` (stage 3b RC phase-local scratch tuples). The `compiler-lifetime-elab-structures` record below is historical parent baseline evidence; its parent-on-child-source figures are not reused as this tier's fresh measurement. This tier implements stage 3b only: one RC phase-local owner registry in `captureRewriteDefns` (`rc.talma:40`, owner at `:52`) records each fresh `borrowEnvAdd` chain cell once (`:857`, callers `seedBorrowEnv` `:575` and `crwLetNormal` `:1532`) and each fresh `ownedTempName` (`:1360`) and `ownedTempEntry` (`:1367`) tuple once through the `litCollect` (`:1405`) and `wrapLitCall` (`:1488`) chain; `rcOwnerPush` (`:20`) records cells, `rcFreeOwnedGo` (`:24`) frees each recorded cell once by value without dereferencing fields, `rcFreeOwned` (`:31`) frees the registry final backing block and state cell, and `captureRewriteDefns` calls it after `crwDefns` and before returning (`:62`); registry net live is zero. The owner handle is threaded only through `rc.talma` internal functions (`crwDefns`, `crwTerm`, `crwTermArgs`, `crwTermArgsGo`, `crwTermCases`, `crwTermCasesGo`, `crwLetNormal`, `seedBorrowEnv`, `litCollect`, `wrapLitCall`, `ownedTempEntry`, `ownedTempName`); parent handles and name slices are borrowed; the `entries` list state/backing stays for stage 7; `litTempName`/`litTempEntry` tuples, graph arrays, buffers, and existing owners are not freed; trap paths are noreturn and need no drop. The public exports `captureRewriteDefns` and `liftLambdas` are unchanged; no primitive, intrinsic, tag, type, pass, core-IR change, recognizer, or per-call-site ownership special case is added. All other stage 3 sites (`types.talma:658 tEnvExtend`, `prelude.talma:373 lowerStringLits`, `names.talma:57-104`, `data.talma:309 expandDataDecls`) and stages 4 through 7 remain deferred with owner `next compiler lifetime release tier` and trigger `next architect dispatch based on the refreshed profile`; `docs/OWNERSHIP_ROOT_DROP.md` and `docs/INDEX.md` are not edited. T-C3 remains `not met`; F049 and F070 remain `carried`; F098, F099, and F100 remain `open`.
 
@@ -1427,7 +1460,9 @@ The ordered percentages are derived from measured partitions and are not a fix d
 
 ## References and tracked status
 
-- `docs/FINDINGS.md`: F049 and F070 remain `carried`; current-seed evidence is this profile; no closure claim is made.
+- `docs/FINDINGS.md`: F049 and F070 remain `carried`; F098 and F100 are `resolved` by `stage3c-stop-record`; F099 and F101 remain `open`; current-seed evidence is this profile; no closure claim is made for F049/F070.
+- `docs/OWNERSHIP_ROOT_DROP.md`: ownership and root-drop design record, fixed trap-path policy, and post-design attribution corrections for F098/F100 and F099 state; stage 3c STOP status note.
+- stage 3c branch `compiler-lifetime-t-env` at `37b4622536c4511a7dc6909466679f8854cd3a4e`: unmerged inspection-only STOP branch, seed 2,520,295 bytes sha256 `5e70f2e1b81242e4aeb2d0490663d95ee3c4b18ac94d49e4566633b66b5f6fac`, no PR, no tag, no post-measurement allowance.
 - `docs/PERFORMANCE_MILESTONE.md`: T-C3 remains `not met`; the steady-state definition, target recorded values, and thresholds are unchanged.
 - `BENCHMARKS.md`: compiler record cross-reference for self-compile `malloc=3249872 free=39051 live=3210821 requested_bytes=115466312`; this profile's fresh measurement is the current-seed record.
 - `pre-cleanup:current/MULTI_COMPILE_BASELINE.md`, `pre-cleanup:current/test/multi_compile.py`, `pre-cleanup:current/test/multi_compile_driver.talma`, and `pre-cleanup:current/test/multi_compile_mark.c`: historical protocol and attribution pointers.
