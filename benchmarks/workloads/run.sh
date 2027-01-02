@@ -574,7 +574,10 @@ def build_all(compiler, wroot, scratch, names, asm=ASM, lib=None,
     for name in names:
         bins = build_peers(wroot, scratch, name, include_safe=include_safe)
         talma_name = f"{name}_talma"
-        bins["talma"] = build_talma(compiler, bins["src_talma"], scratch, talma_name, lib=lib, asm=asm)
+        bins["talma"] = build_talma(
+            compiler, bins["src_talma"], scratch, talma_name,
+            lib=lib, asm=asm, collections=collections,
+        )
         bins["talma_clif"] = scratch / f"{talma_name}.clif"
         if include_safe:
             safe_name = f"{name}_talma_safe"
@@ -599,7 +602,7 @@ def recognizer_fires(clif_path):
     }
 
 
-def build_parent_talma(compiler, wroot, scratch, names, asm, lib, built):
+def build_parent_talma(compiler, wroot, scratch, names, asm, lib, built, collections=None):
     for name in names:
         source = wroot / name / f"{name}.talma"
         if not source.is_file():
@@ -611,6 +614,7 @@ def build_parent_talma(compiler, wroot, scratch, names, asm, lib, built):
             f"{name}_talma_parent",
             lib=lib,
             asm=asm,
+            collections=collections,
         )
 
 
@@ -683,6 +687,7 @@ def run_check(args, seed, wroot, names, scratch, asm):
                 args.parent_asm,
                 args.parent_stdlib_root,
                 built,
+                collections=args.parent_collections_root,
             )
         trees = make_trees(scratch, names, True)
     except BenchError as exc:
@@ -770,6 +775,7 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
                 args.parent_asm,
                 args.parent_stdlib_root,
                 built,
+                collections=args.parent_collections_root,
             )
             if include_safe:
                 build_parent_safe_talma(

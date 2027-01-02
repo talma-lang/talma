@@ -1,7 +1,7 @@
-(export Buffer bufNew bufEmpty bufLen bufCap bufByte bufSetByte bufPutByte
-        bufPushByte bufAppendBytes bufAppendString bufFromString
-        bufClear bufToBytes bufCopyRange bufToString bufFree
-        bufSetRangeFrom bufRangeEq)
+(export Buffer bufNew bufEmpty bufNewFilled bufLen bufCap bufByte bufSetByte bufPutByte
+        bufPushByte bufAppendBytes bufAppendString bufAppendView bufAppendBuffer
+        bufFromString bufClear bufToBytes bufCopyRange bufToBuffer bufToString
+        bufToStringView bufFree bufSetRangeFrom bufRangeEq)
 (use "std/result")
 (use "std/error")
 (extern "malloc" ((size i64)) ptr)
@@ -215,3 +215,102 @@
 
 (defn bufFree ((b Buffer)) i64
   (bufFreeData (mkBufferData b)))
+
+
+(defn bufFillGo ((d ptr) (i i64) (n i64) (v i64)) i64
+  (if (icmpGe i n)
+      n
+      (let _ (storeI8 v (iadd d i))
+        (bufFillGo d (iadd i 1) n v))))
+
+(defn bufNewFilled ((cap i64) (fill i64)) Buffer
+  (if (ior (icmpLt cap 0) (icmpGt cap 4294967287))
+      (exit 136)
+      (if (ior (icmpLt fill 0) (icmpGt fill 255))
+          (exit 136)
+          (if (icmpEq cap 0)
+              (mkBuffer 0 0 0)
+              (let d (malloc cap)
+                (let _ (bufFillGo d 0 cap fill)
+                  (mkBuffer cap cap d)))))))
+
+(defn bufAppendViewGo ((v StringView) (dst ptr) (si i64) (di i64) (n i64)) i64
+  (if (icmpGe si n)
+      0
+      (let _ (storeI8 (iand (viewByte v si) 255) (iadd dst di))
+        (bufAppendViewGo v dst (iadd si 1) (iadd di 1) n))))
+
+(defn bufAppendView ((b Buffer) (v StringView)) Buffer
+  (let n (viewLen v)
+    (let len (mkBufferLen b)
+      (if (icmpLt n 0)
+          (exit 136)
+          (if (icmpGt n (isub 4294967287 len))
+              (exit 136)
+              (if (icmpEq n 0)
+                  (mkBuffer len (mkBufferCap b) (mkBufferData b))
+                  (let req (iadd len n)
+                    (let cap (mkBufferCap b)
+                      (let data (mkBufferData b)
+                        (if (icmpLe req cap)
+                            (let _ (bufAppendViewGo v data 0 len n)
+                              (mkBuffer req cap data))
+                            (let newCap (bufGrowCap cap req)
+                              (let nd (malloc newCap)
+                                (let _ (bufCopyBack nd data len)
+                                  (let _ (bufFreeData data)
+                                    (let _ (bufAppendViewGo v nd 0 len n)
+                                      (mkBuffer req newCap nd))))))))))))))))
+
+(defn bufAppendBuffer ((b Buffer) (src Buffer) (off i64) (n i64)) Buffer
+  (let slen (mkBufferLen src)
+    (if (ior (icmpLt off 0) (icmpLt n 0))
+        (exit 136)
+        (if (icmpGt off slen)
+            (exit 136)
+            (if (icmpGt n (isub slen off))
+                (exit 136)
+                (let len (mkBufferLen b)
+                  (if (icmpGt n (isub 4294967287 len))
+                      (exit 136)
+                      (if (icmpEq n 0)
+                          (mkBuffer len (mkBufferCap b) (mkBufferData b))
+                          (let req (iadd len n)
+                            (let cap (mkBufferCap b)
+                              (let data (mkBufferData b)
+                                (let sdata (mkBufferData src)
+                                  (if (icmpLe req cap)
+                                      (let _ (memcpy (iadd data len) (iadd sdata off) n)
+                                        (mkBuffer req cap data))
+                                      (let newCap (bufGrowCap cap req)
+                                        (let nd (malloc newCap)
+                                          (let _ (bufCopyBack nd data len)
+                                            (let _ (bufFreeData data)
+                                              (let s2 (if (icmpEq data sdata) nd sdata)
+                                                (let _ (memcpy (iadd nd len) (iadd s2 off) n)
+                                                  (mkBuffer req newCap nd))))))))))))))))))))
+
+(defn bufToBuffer ((b Buffer)) Buffer
+  (let len (mkBufferLen b)
+    (if (icmpEq len 0)
+        (mkBuffer 0 0 0)
+        (let d (malloc len)
+          (let _ (bufCopyBack d (mkBufferData b) len)
+            (mkBuffer len len d))))))
+
+(defn bufToStringView ((b Buffer)) (Result StringView Error)
+  (let len (mkBufferLen b)
+    (if (icmpGt len 4294967287)
+        (err StringView Error (sizeLimit))
+        (let data (mkBufferData b)
+          (if (icmpNe (bytesValid data len) 1)
+              (err StringView Error (invalidUtf8))
+              (if (icmpEq len 0)
+                  (let p (malloc 1)
+                    (let s (stringCopy p 0)
+                      (let _ (free p)
+                        (let v (stringSlice s 0 0)
+                          (ok StringView Error v)))))
+                  (let s (stringCopy data len)
+                    (let v (stringSlice s 0 len)
+                      (ok StringView Error v)))))))))

@@ -1,4 +1,4 @@
-(export Array arrNew arrLen arrCap arrGet arrSet arrPut arrPush arrFree)
+(export Array arrNew arrLen arrCap arrGet arrSet arrPut arrPush arrFree arrFill)
 (extern "malloc" ((size i64)) ptr)
 (extern "free" ((p ptr)) ptr)
 (extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
@@ -73,3 +73,20 @@
 
 (defn arrFree ((a Array)) i64
   (arrFreeData (mkArrayData a)))
+
+
+(defn arrFillGo ((d ptr) (i i64) (n i64) (v i64)) i64
+  (if (icmpGe i n)
+      0
+      (let _ (storeI64 v (iadd d (imul i 8)))
+        (arrFillGo d (iadd i 1) n v))))
+
+(defn arrFill ((a Array) (n i64) (v i64)) Array
+  (let cap (mkArrayCap a)
+    (if (ior (icmpLt n 0) (icmpGt n cap))
+        (exit 136)
+        (let data (mkArrayData a)
+          (if (icmpEq n 0)
+              (mkArray 0 cap data)
+              (let _ (arrFillGo data 0 n v)
+                (mkArray n cap data)))))))

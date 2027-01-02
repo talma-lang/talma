@@ -1,0 +1,99 @@
+; Pointer-free collections std/fallible path wrappers.
+(use "std/plat/fallible")
+(use "std/buffer")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+
+(defn fail ((c i32)) i32
+  (let _ (bufNewFilled -1 0)
+    c))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (fail 1)))
+
+(defn mustLt ((a i64) (b i64)) i32
+  (if (icmpLt a b) 0 (fail 2)))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptI64 ((r (Result (Option i64) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option i64) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some i64 v) (iadd 1000 v))
+            ((None i64) -1)
+            (_ -197))))
+      ((Err (Option i64) Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptString ((r (Result (Option String) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option String) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some String s) (iadd 1000 (stringLen s)))
+            ((None String) -1)
+            (_ -197))))
+      ((Err (Option String) Error e) (errCode e))
+      (_ -198))))
+
+(defn allByte ((b Buffer) (off i64) (n i64) (v i64)) i64
+  (if (icmpGe off n) 1
+    (if (icmpEq (bufByte b off) v) (allByte b (iadd off 1) n v) 0)))
+
+
+(defn main () i32
+  (let pa (bufFromString "a")
+    (let pb (bufFromString "b")
+      (let pout (bufNewFilled 8 90)
+        (let _ (mustEq (resI64 (pathJoinBufferR pa 1 pb 1 pout 4)) 3)
+          (let _ (mustEq (bufByte pout 1) 47)
+            (let can (bufNewFilled 8 90)
+              (let _ (mustEq (resI64 (pathJoinBufferR pa 1 pb 1 can 2)) -105)
+                (let _ (mustEq (allByte can 0 8 90) 1)
+                  (let _ (mustEq (resI64 (pathJoinBufferR pa 2 pb 1 pout 8)) -101)
+                    (let _ (mustEq (resI64 (pathJoinBufferR pa 1 pb 2 pout 8)) -101)
+                      (let _ (mustEq (resI64 (pathJoinBufferR pa 1 pb 1 pout 9)) -101)
+                        (let paN (bufNewFilled 2 0)
+                          (let _ (bufSetByte paN 0 97)
+                            (let _ (bufSetByte paN 1 0)
+                              (let _ (mustEq (resI64 (pathJoinBufferR paN 2 pb 1 can 8)) -102)
+                                (let _ (mustEq (allByte can 0 8 90) 1)
+                                (let _ (mustEq (resI64 (pathNormalizeBufferR paN 2 pout 8)) -102)
+                                  (let _ (mustEq (resI64 (pathBaseBufferR paN 2 pout 8)) -102)
+                                    (let _ (mustEq (resI64 (pathDirBufferR paN 2 pout 8)) -102)
+                                      (let _ (mustEq (resI64 (pathToCStringBufferR paN 2 pout 8)) -102)
+                                        (let _ (mustEq (resI64 (pathNormalizeBufferR pa 1 pout 8)) 1)
+                                          (let _ (mustEq (resI64 (pathBaseBufferR pa 1 pout 8)) 1)
+                                            (let _ (mustEq (resI64 (pathDirBufferR pa 1 pout 8)) 1)
+                                              (let _ (mustEq (resI64 (pathToCStringBufferR pa 1 pout 8)) 1)
+                                                (let _ (mustEq (bufByte pout 1) 0)
+                                                  (let _ (mustEq (resI64 (pathJoinBufferR pa 1 pb 1 pout 0)) -105)
+                                                    (let _ (mustEq (resI64 (pathNormalizeBufferR pa 1 pout 0)) -105)
+                                                      (let _ (mustEq (bufFree pa) 0)
+                                                        (let _ (mustEq (bufFree pb) 0)
+                                                          (let _ (mustEq (bufFree pout) 0)
+                                                            (let _ (mustEq (bufFree can) 0)
+                                                              (let _ (mustEq (bufFree paN) 0) 0)))))))))))))))))))))))))))))))))

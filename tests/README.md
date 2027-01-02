@@ -325,6 +325,7 @@ current compiler and runs these sections:
   `collections/lib/std/scan.talma` or `std/num.talma` copies or scratch
   `stdlib/lib/std/view.talma` copies; every behavioral mutant compiles,
   assembles, links, and runs.
+- `tests/fixtures/trusted-boundary-b1/` trusted-boundary-b1 suite (stage b1): unmarked pointer-free checked API positives (`argIntoBuffer`, `bufNewFilled`, `bufAppendView`, `bufAppendBuffer`, `bufToBuffer`, `bufToStringView`, `arrFill`, `bufWriteAll`, pointer-free collections and platform `std/fallible` wrappers), 13 exit-136 trap arms, trusted guard-page positives and guard-before-trap arms, entry-exception positives and compile-fail arms, five safe-workload unmarked compile positives, safe raw-form re-add fire-on-fault arm, compiler mutants disabling the entry restriction and unmarked raw check, and interposer/Valgrind ownership checks for API fixtures and all five migrated safe workloads. The suite records 70 positive and 3 fire-on-fault arms; instrument limits: the interposer sees libc `malloc`/`free` requested bytes and live blocks only, guard pages detect executed out-of-range reads/writes only, and Valgrind `--leak-check=full` sees executed invalid access and definite leaks. Parent suite raw-workload transition arms cover the bounded 91 added definitions, five-extern preamble transition, and `v$$std_2fstat$$MkStat` type-tag constant transition with fire-on-fault mutations.
 - `arcs/strings/model/run.sh`: the strings model corpus and its rule-drop arms.
 
 The root ledger `TIERS.md` is a seven-column table. The last row is the

@@ -1,0 +1,1 @@
+(defn main ((argc i32) (argv ptr)) i32 (let f (fn () i32 argv) 0))

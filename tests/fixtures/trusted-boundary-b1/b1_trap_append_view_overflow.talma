@@ -1,0 +1,6 @@
+(trusted)
+(use "std/buffer")
+(defn main () i32
+  (let b (mkBuffer 4294967287 0 0)
+    (let v (stringSlice "a" 0 1)
+      (let r (bufAppendView b v) 0))))

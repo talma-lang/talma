@@ -1,0 +1,22 @@
+; Checked entry capture: argIntoBuffer into a checked Buffer, then stdout.
+(use "std/args")
+(use "std/buffer")
+(use "std/io")
+(use "std/result")
+(use "std/error")
+
+(defn fail ((c i32)) i32
+  (let _ (bufNewFilled -1 0)
+    c))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let b (bufNewFilled 64 0)
+    (let r (argIntoBuffer argc argv 1 b 63)
+      (match r
+        ((Ok i64 Error n)
+          (let w (bufWriteAll 1 b 0 n)
+            (let f (bufFree b)
+              (match w
+                ((Ok i64 Error _) 0)
+                (_ (fail 2))))))
+        (_ (let f (bufFree b) (fail 3)))))))

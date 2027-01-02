@@ -1,0 +1,2 @@
+(defn argIntoBuffer ((a i64) (b i64) (c i64) (d i64) (e i64)) i64 0)
+(defn main ((argc i32) (argv ptr)) i32 (let r (argIntoBuffer argc argv 1 0 0) 0))

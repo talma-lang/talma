@@ -1,0 +1,17 @@
+(trusted)
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(extern "mmap" ((addr ptr) (len i64) (prot i32) (flags i32) (fd i32) (off i64)) ptr)
+(extern "mprotect" ((addr ptr) (len i64) (prot i32)) i32)
+(defn fillForward ((p ptr) (i i64) (n i64) (v i64)) i64
+  (if (icmpGe i n) 0
+    (let _ (storeI8 v (iadd p i)) (fillForward p (iadd i 1) n v))))
+(defn main () i32
+  (let base (mmap 0 8192 3 34 -1 0)
+    (let _ (mprotect (iadd base 4096) 4096 0)
+      (let sdata (iadd base 4088)
+        (let _ (fillForward sdata 0 8 66)
+          (let src (mkBuffer 8 8 sdata)
+            (let dst (bufNewFilled 4 65)
+              (let r (bufAppendBuffer dst src 1 8)
+                0))))))))

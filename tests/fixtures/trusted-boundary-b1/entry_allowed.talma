@@ -1,0 +1,9 @@
+(use "std/args")
+(use "std/buffer")
+(use "std/result")
+(use "std/error")
+(defn main ((argc i32) (argv ptr)) i32
+  (let b (bufNewFilled 16 0)
+    (let r (argIntoBuffer argc argv 1 b 16)
+      (let f (bufFree b)
+        0))))

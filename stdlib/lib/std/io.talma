@@ -1,6 +1,9 @@
-(export fdStdin fdStdout fdStderr readOnce writeAll openRead openCreate openAppend closeFd)
+(export fdStdin fdStdout fdStderr readOnce writeAll openRead openCreate openAppend closeFd bufWriteAll)
 
 (use "std/sys")
+(use "std/buffer")
+(use "std/result")
+(use "std/error")
 
 (extern "read" ((fd i32) (buf ptr) (n i64)) i64)
 (extern "write" ((fd i32) (buf ptr) (n i64)) i64)
@@ -94,3 +97,26 @@
       -1
       (let r (close fd)
         (if (icmpEq r 0) 0 -1))))
+
+
+(defn bufWriteAll ((fd i64) (b Buffer) (off i64) (n i64)) (Result i64 Error)
+  (if (icmpEq (fdValid fd) 0)
+      (err i64 Error (invalidHandle))
+      (if (ior (icmpLt off 0) (icmpLt n 0))
+          (err i64 Error (outOfRange))
+          (let len (mkBufferLen b)
+            (if (icmpGt off len)
+                (err i64 Error (outOfRange))
+                (if (icmpGt n (isub len off))
+                    (err i64 Error (outOfRange))
+                    (if (icmpEq n 0)
+                        (ok i64 Error 0)
+                        (let data (mkBufferData b)
+                          (if (icmpEq data 0)
+                              (err i64 Error (invalidArgument))
+                              (let r (writeAll fd (iadd data off) n)
+                                (if (icmpEq r -1)
+                                    (err i64 Error (ioError (lastError)))
+                                    (if (icmpEq r -2)
+                                        (err i64 Error (invalidArgument))
+                                        (ok i64 Error 0)))))))))))))

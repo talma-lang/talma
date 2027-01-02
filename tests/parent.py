@@ -1018,6 +1018,223 @@ def require_dir_walk_raw_clif(parent_bytes: bytes, child_bytes: bytes) -> None:
     require_appnum_transition(parent_bytes, child_bytes, "dir_walk")
 
 
+RAW_TRANSITION_NEW_EXTERNS = (
+    b";@externfunc malloc (i64) -> i64\n",
+    b";@externfunc free (i64) -> i64\n",
+    b";@externfunc memcpy (i64, i64, i64) -> i64\n",
+    b";@externfunc memcmp (i64, i64, i64) -> i32\n",
+    b";@externfunc exit (i32) -> noreturn\n",
+)
+RAW_TRANSITION_NEW_EXTERN_NAMES = (b"malloc", b"free", b"memcpy", b"memcmp", b"exit")
+RAW_TRANSITION_GROUP_SIZES = (51, 1, 18, 18, 3)
+RAW_TRANSITION_ADDED_FUNCTIONS = (
+    "tagV$$std_2ferror$$IoError",
+    "v$$std_2ferror$$IoError",
+    "v$$std_2ferror$$IoErrorErrnoValue",
+    "tagV$$std_2ferror$$InvalidArgument",
+    "v$$std_2ferror$$InvalidArgument",
+    "tagV$$std_2ferror$$EmbeddedNul",
+    "v$$std_2ferror$$EmbeddedNul",
+    "tagV$$std_2ferror$$InvalidHandle",
+    "v$$std_2ferror$$InvalidHandle",
+    "tagV$$std_2ferror$$OutOfRange",
+    "v$$std_2ferror$$OutOfRange",
+    "tagV$$std_2ferror$$InsufficientCapacity",
+    "v$$std_2ferror$$InsufficientCapacity",
+    "tagV$$std_2ferror$$InvalidUtf8",
+    "v$$std_2ferror$$InvalidUtf8",
+    "tagV$$std_2ferror$$SizeLimit",
+    "v$$std_2ferror$$SizeLimit",
+    "tagV$$std_2fbuffer$$MkBuffer",
+    "v$$std_2fbuffer$$MkBuffer",
+    "v$$std_2fbuffer$$MkBufferLen",
+    "v$$std_2fbuffer$$MkBufferCap",
+    "v$$std_2fbuffer$$MkBufferData",
+    "D$$std_2fbuffer$$bufCopyBack",
+    "D$$std_2fbuffer$$bufFreeData",
+    "D$$std_2fbuffer$$bufCopyStringGo",
+    "D$$std_2fbuffer$$bufGrowCap",
+    "D$$std_2fbuffer$$bufNew",
+    "D$$std_2fbuffer$$bufEmpty",
+    "D$$std_2fbuffer$$bufLen",
+    "D$$std_2fbuffer$$bufCap",
+    "D$$std_2fbuffer$$bufByte",
+    "D$$std_2fbuffer$$bufSetByte",
+    "D$$std_2fbuffer$$bufPutByte",
+    "D$$std_2fbuffer$$bufPushByte",
+    "D$$std_2fbuffer$$bufAppendBytes",
+    "D$$std_2fbuffer$$bufAppendString",
+    "D$$std_2fbuffer$$bufFromString",
+    "D$$std_2fbuffer$$bufClear",
+    "D$$std_2fbuffer$$bufToBytes",
+    "D$$std_2fbuffer$$bufCopyRange",
+    "D$$std_2fbuffer$$bufToString",
+    "D$$std_2fbuffer$$bufSetRangeFrom",
+    "D$$std_2fbuffer$$bufRangeEq",
+    "D$$std_2fbuffer$$bufFree",
+    "D$$std_2fbuffer$$bufFillGo",
+    "D$$std_2fbuffer$$bufNewFilled",
+    "D$$std_2fbuffer$$bufAppendViewGo",
+    "D$$std_2fbuffer$$bufAppendView",
+    "D$$std_2fbuffer$$bufAppendBuffer",
+    "D$$std_2fbuffer$$bufToBuffer",
+    "D$$std_2fbuffer$$bufToStringView",
+    "D$$std_2fargs$$argIntoBuffer",
+    "tagV$$std_2fresult$$Ok$i64$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Ok$i64$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Ok$i64$T$$std_2ferror$$ErrorV",
+    "tagV$$std_2fresult$$Err$i64$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Err$i64$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Err$i64$T$$std_2ferror$$ErrorE",
+    "tagV$$std_2fresult$$Ok$String$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Ok$String$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Ok$String$T$$std_2ferror$$ErrorV",
+    "tagV$$std_2fresult$$Err$String$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Err$String$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Err$String$T$$std_2ferror$$ErrorE",
+    "tagV$$std_2fresult$$Ok$StringView$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Ok$StringView$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Ok$StringView$T$$std_2ferror$$ErrorV",
+    "tagV$$std_2fresult$$Err$StringView$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Err$StringView$T$$std_2ferror$$Error",
+    "v$$std_2fresult$$Err$StringView$T$$std_2ferror$$ErrorE",
+    "talmaStrCopy",
+    "talmaStrByte",
+    "talmaStrPoisonTail",
+    "talmaDropString",
+    "talmaStrView",
+    "talmaViewSlice",
+    "talmaViewByte",
+    "talmaDropStringView",
+    "talmaBytesValid",
+    "talmaStrValid",
+    "talmaViewValid",
+    "talmaStrCopyValid",
+    "talmaUtf8DecodeAt",
+    "talmaViewDecodeAt",
+    "talmaUtf8ScalarLen",
+    "talmaUtf8Encode",
+    "talmaDropT$$std_2ferror$$Error",
+    "talmaDropT$$std_2fbuffer$$Buffer",
+    "talmaDropT$$std_2fresult$$Result$i64$T$$std_2ferror$$Error",
+    "talmaDropT$$std_2fresult$$Result$String$T$$std_2ferror$$Error",
+    "talmaDropT$$std_2fresult$$Result$StringView$T$$std_2ferror$$Error",
+)
+RAW_TRANSITION_ADDED_HASHES = {
+    "literal_search": "a84523cc911c20a081c4f2f70e2663224db6497ee918543400c8b44d4e5427c2",
+    "expr_interp": "a84523cc911c20a081c4f2f70e2663224db6497ee918543400c8b44d4e5427c2",
+    "json_filter": "a84523cc911c20a081c4f2f70e2663224db6497ee918543400c8b44d4e5427c2",
+    "sort_map": "a84523cc911c20a081c4f2f70e2663224db6497ee918543400c8b44d4e5427c2",
+    "dir_walk": "e751f148870cdc20feb9b1516e2b9a55626facf3949479dd6c9963836a4b54f7",
+}
+RAW_TRANSITION_TYPE_TAG_TRANSITION = {
+    "v$$std_2fstat$$MkStat": (b"iconst.i64 102", b"iconst.i64 100"),
+}
+
+def _split_transition_groups(added: tuple[str, ...]) -> tuple[tuple[str, ...], ...]:
+    sizes = RAW_TRANSITION_GROUP_SIZES
+    if len(added) != sum(sizes):
+        raise ParentError("raw transition added-function tuple length mismatch")
+    groups = []
+    offset = 0
+    for size in sizes:
+        groups.append(added[offset:offset + size])
+        offset += size
+    return tuple(groups)
+
+
+def raw_transition_expected_preamble(parent_preamble: bytes, label: str) -> bytes:
+    lines = parent_preamble.splitlines(keepends=True)
+    extern_indices = [i for i, line in enumerate(lines) if line.startswith(b";@externfunc ")]
+    if not extern_indices:
+        raise ParentError(f"{label}: parent preamble has no extern declarations for bounded transition")
+    first, last = extern_indices[0], extern_indices[-1]
+    prefix = lines[:first]
+    externs = lines[first:last + 1]
+    suffix = lines[last + 1:]
+    kept = [
+        line for line in externs
+        if not any(line.startswith(b";@externfunc " + name + b" ")
+                   for name in RAW_TRANSITION_NEW_EXTERN_NAMES)
+    ]
+    return b"".join(prefix + list(RAW_TRANSITION_NEW_EXTERNS) + kept + suffix)
+
+
+def raw_transition_expected_names(parent_names: list[str], label: str) -> list[str]:
+    groups = _split_transition_groups(RAW_TRANSITION_ADDED_FUNCTIONS)
+    anchors = {
+        "D$$std_2fargs$$argInto": groups[1],
+        "main": groups[2],
+        "talmaDropClosure": groups[3],
+    }
+    for anchor in anchors:
+        if anchor not in parent_names:
+            raise ParentError(f"{label}: parent CLIF lacks bounded-transition anchor {anchor}")
+    expected = list(groups[0])
+    for name in parent_names:
+        expected.append(name)
+        if name in anchors:
+            expected.extend(anchors[name])
+    expected.extend(groups[4])
+    return expected
+
+
+def raw_transition_added_hash(functions: list[tuple[str, bytes]], parent_names: set[str]) -> str:
+    digest_ctx = hashlib.sha256()
+    for name, block in functions:
+        if name in parent_names:
+            continue
+        digest_ctx.update(name.encode("utf-8") + b"\0" + block.rstrip(b"\n") + b"\0")
+    return digest_ctx.hexdigest()
+
+
+def normalize_child_raw_workload(parent_bytes: bytes, child_bytes: bytes, name: str) -> bytes:
+    """Validate the bounded raw-workload module-definition transition and
+    return child CLIF with the added definitions removed and the preamble
+    restored to the parent form, so existing appNum/confined checks apply."""
+    label = f"raw transition {name}"
+    parent_preamble, parent_functions = split_clif_functions(parent_bytes, f"{label} parent")
+    child_preamble, child_functions = split_clif_functions(child_bytes, f"{label} child")
+    parent_names = [func_name for func_name, _ in parent_functions]
+    child_names = [func_name for func_name, _ in child_functions]
+    if parent_names == child_names and parent_preamble == child_preamble:
+        return child_bytes
+    if parent_names == child_names:
+        raise ParentError(f"{label}: preamble differs without added definitions")
+    expected_names = raw_transition_expected_names(parent_names, label)
+    if child_names != expected_names:
+        missing = [n for n in expected_names if n not in child_names]
+        extra = [n for n in child_names if n not in expected_names]
+        if missing or extra:
+            raise ParentError(
+                f"{label}: added/removed function set mismatch "
+                f"(missing={missing[:4]}, extra={extra[:4]})"
+            )
+        raise ParentError(f"{label}: function order mismatch")
+    expected_preamble = raw_transition_expected_preamble(parent_preamble, label)
+    if child_preamble != expected_preamble:
+        raise ParentError(f"{label}: preamble differs from bounded extern transition")
+    parent_set = set(parent_names)
+    actual_hash = raw_transition_added_hash(child_functions, parent_set)
+    expected_hash = RAW_TRANSITION_ADDED_HASHES[name]
+    if actual_hash != expected_hash:
+        raise ParentError(f"{label}: added definition body hash mismatch")
+    parent_map = dict(parent_functions)
+    child_map = dict(child_functions)
+    blocks = []
+    for func_name in parent_names:
+        parent_block = parent_map[func_name]
+        child_block = child_map[func_name]
+        tag_transition = RAW_TRANSITION_TYPE_TAG_TRANSITION.get(func_name)
+        if tag_transition is not None and parent_block != child_block:
+            shifted = child_block.replace(tag_transition[0], tag_transition[1], 1)
+            if shifted == parent_block:
+                child_block = parent_block
+        suffix = parent_block[len(parent_block.rstrip(b"\n")):]
+        blocks.append(child_block.rstrip(b"\n") + suffix)
+    return parent_preamble + b"".join(blocks)
+
+
 def compile_workload_pair(
     name: str,
     parent: Path,
@@ -1034,27 +1251,34 @@ def compile_workload_pair(
     child_source = child_root / "benchmarks" / "workloads" / name / f"{name}.talma"
     parent_stdlib = parent_root / "stdlib" / "lib"
     child_stdlib = child_root / "stdlib" / "lib"
+    parent_collections = parent_root / "collections" / "lib"
+    child_collections = child_root / "collections" / "lib"
     for label, path in (
         ("parent workload source", parent_source),
         ("child workload source", child_source),
     ):
         if not path.is_file():
             raise ParentError(f"missing {label}: {path}")
-    for label, path in (("parent stdlib root", parent_stdlib), ("child stdlib root", child_stdlib)):
+    for label, path in (
+        ("parent stdlib root", parent_stdlib),
+        ("child stdlib root", child_stdlib),
+        ("parent collections root", parent_collections),
+        ("child collections root", child_collections),
+    ):
         if not path.is_dir():
             raise ParentError(f"missing {label}: {path}")
     parent_clif, parent_bin = compile_source(
         parent_source,
         f"parity-{name}-parent",
         compiler=parent_compiler,
-        include_roots=[parent_stdlib],
+        include_roots=[parent_stdlib, parent_collections],
         asm=parent_asm,
     )
     child_clif, child_bin = compile_source(
         child_source,
         f"parity-{name}-child",
         compiler=child_compiler,
-        include_roots=[child_stdlib],
+        include_roots=[child_stdlib, child_collections],
         asm=child_asm,
     )
     assert parent_bin is not None and child_bin is not None
@@ -1082,6 +1306,8 @@ def check_output_parity(
     positive()
 
     literal_reference_run = None
+    literal_transition = None
+    dir_transition = None
     vector_faults = 0
     dir_walk_faults = 0
     json_filter_faults = 0
@@ -1095,7 +1321,13 @@ def check_output_parity(
         child_markers = clif_markers(clifs["child"])
         if name == "json_filter":
             parent_bytes = clifs["parent"].read_bytes()
-            child_bytes = clifs["child"].read_bytes()
+            child_bytes_raw = clifs["child"].read_bytes()
+            child_bytes = normalize_child_raw_workload(parent_bytes, child_bytes_raw, name)
+            print(
+                f"parent {name} raw workload: bounded added-definition transition accepted "
+                f"(added={len(RAW_TRANSITION_ADDED_FUNCTIONS)})"
+            )
+            positive()
             state = require_json_filter_clif(parent_bytes, child_bytes)
             print(
                 "parent static-bytes workload json_filter: CLIF "
@@ -1232,7 +1464,17 @@ def check_output_parity(
                     f"parent={parent_markers} child={child_markers}"
                 )
             parent_bytes = clifs["parent"].read_bytes()
-            child_bytes = clifs["child"].read_bytes()
+            child_bytes_raw = clifs["child"].read_bytes()
+            child_bytes = normalize_child_raw_workload(parent_bytes, child_bytes_raw, name)
+            if name == "literal_search":
+                literal_transition = (parent_bytes, child_bytes_raw)
+            if name == "dir_walk":
+                dir_transition = (parent_bytes, child_bytes_raw)
+            print(
+                f"parent {name} raw workload: bounded added-definition transition accepted "
+                f"(added={len(RAW_TRANSITION_ADDED_FUNCTIONS)})"
+            )
+            positive()
             if name == "literal_search":
                 require_literal_search_vector_clif(parent_bytes, child_bytes)
                 print(
@@ -1369,6 +1611,132 @@ def check_output_parity(
             if name == "literal_search" and size == sizes[0]:
                 literal_reference_run = runs["talma"]
 
+    # Bounded raw-workload transition fire-on-fault arms.
+    if literal_transition is None:
+        raise ParentError("literal_search raw transition pair was not retained")
+    raw_parent, raw_child = literal_transition
+    raw_pre, raw_funcs = split_clif_functions(raw_child, "raw-transition fault base")
+    raw_parent_names = {name for name, _ in split_clif_functions(raw_parent, "raw-transition parent")[1]}
+
+    def reject_raw_transition(label: str, candidate: bytes, *, normalized_check=None) -> None:
+        nonlocal transition_faults
+        if normalized_check is None:
+            try:
+                normalize_child_raw_workload(raw_parent, candidate, "literal_search")
+            except ParentError as exc:
+                print(f"parent raw transition fault: {label} rejected: {exc}")
+                transition_faults += 1
+            else:
+                raise ParentError(f"raw transition fault was accepted: {label}")
+        else:
+            try:
+                normalized = normalize_child_raw_workload(raw_parent, candidate, "literal_search")
+                normalized_check(normalized)
+            except ParentError as exc:
+                print(f"parent raw transition fault: {label} rejected: {exc}")
+                transition_faults += 1
+            else:
+                raise ParentError(f"raw transition fault was accepted: {label}")
+
+    added_name = RAW_TRANSITION_ADDED_FUNCTIONS[0]
+    renamed = raw_child.replace(
+        f"function %{added_name}".encode("utf-8"),
+        f"function %{added_name}X".encode("utf-8"),
+        1,
+    )
+    if renamed == raw_child:
+        raise ParentError("raw transition perturbed added-set mutation matched nothing")
+    reject_raw_transition("perturbed added-function set", renamed)
+
+    unrelated_block = (
+        b"function %D$$unrelated$$extra() -> i64 tail {\n"
+        b"block0:\n"
+        b"    v0 = iconst.i64 0\n"
+        b"    return v0\n"
+        b"}\n"
+    )
+    reject_raw_transition("unrelated added function", raw_child + unrelated_block)
+
+    added_index = next(i for i, (name, _) in enumerate(raw_funcs) if name == added_name)
+    without_added = raw_pre + b"".join(
+        block for i, (_, block) in enumerate(raw_funcs) if i != added_index
+    )
+    reject_raw_transition("missing added function", without_added)
+
+    if added_index + 1 >= len(raw_funcs):
+        raise ParentError("raw transition reorder arm lacks a second added function")
+    swapped_blocks = [block for _, block in raw_funcs]
+    swapped_blocks[added_index], swapped_blocks[added_index + 1] = (
+        swapped_blocks[added_index + 1], swapped_blocks[added_index]
+    )
+    reject_raw_transition("reordered added functions", raw_pre + b"".join(swapped_blocks))
+
+    changed_added_blocks = [block for _, block in raw_funcs]
+    added_block = changed_added_blocks[added_index]
+    newline = added_block.find(b"\n")
+    if newline < 0:
+        raise ParentError("raw transition changed-added mutation has no body line")
+    changed_added_blocks[added_index] = (
+        added_block[:newline + 1] + b"    ; changed-added-body\n" + added_block[newline + 1:]
+    )
+    reject_raw_transition("changed added function body", raw_pre + b"".join(changed_added_blocks))
+
+    preamble_changed = raw_pre.replace(
+        b";@externfunc malloc (i64) -> i64\n",
+        b";@externfunc malloc (i64) -> i64\n;@externfunc extra_unrelated () -> i64\n",
+        1,
+    )
+    if preamble_changed == raw_pre:
+        raise ParentError("raw transition preamble mutation matched nothing")
+    reject_raw_transition("preamble unrelated extern", preamble_changed + b"".join(
+        block for _, block in raw_funcs
+    ))
+
+    old_blocks = [block for _, block in raw_funcs]
+    old_index = next(
+        i for i, (name, _) in enumerate(raw_funcs)
+        if name == "D$$std_2fargs$$argsScanLen"
+    )
+    old_block = old_blocks[old_index]
+    old_newline = old_block.find(b"\n")
+    if old_newline < 0:
+        raise ParentError("raw transition changed-old mutation has no body line")
+    old_blocks[old_index] = (
+        old_block[:old_newline + 1] + b"    ; changed-old-body\n" + old_block[old_newline + 1:]
+    )
+    reject_raw_transition(
+        "changed pre-existing function",
+        raw_pre + b"".join(old_blocks),
+        normalized_check=lambda normalized: require_literal_search_vector_clif(
+            raw_parent, normalized
+        ),
+    )
+    if dir_transition is None:
+        raise ParentError("dir_walk raw transition pair was not retained")
+    dir_parent, dir_child = dir_transition
+    dir_pre, dir_funcs = split_clif_functions(dir_child, "raw-transition dir fault base")
+    dir_mutated = []
+    tag_changed = False
+    for name, block in dir_funcs:
+        if name == "v$$std_2fstat$$MkStat" and not tag_changed:
+            if b"iconst.i64 102" not in block:
+                raise ParentError("raw transition type-tag mutation matched nothing")
+            block = block.replace(b"iconst.i64 102", b"iconst.i64 103", 1)
+            tag_changed = True
+        dir_mutated.append(block)
+    if not tag_changed:
+        raise ParentError("raw transition type-tag arm lacks MkStat function")
+    try:
+        dir_norm = normalize_child_raw_workload(
+            dir_parent, dir_pre + b"".join(dir_mutated), "dir_walk"
+        )
+        require_dir_walk_raw_clif(dir_parent, dir_norm)
+    except ParentError as exc:
+        print(f"parent raw transition fault: changed type-tag transition rejected: {exc}")
+        transition_faults += 1
+    else:
+        raise ParentError("raw transition fault was accepted: changed type-tag transition")
+
     # The mutation must compile, link, and execute with a different stdout. A
     # compile failure is not counted as proof of an output-mutation fault arm.
     workload = tier_root(child) / "benchmarks" / "workloads" / "literal_search" / "literal_search.talma"
@@ -1382,7 +1750,10 @@ def check_output_parity(
         fault_source,
         "parity-workload-fault",
         compiler=child_compiler,
-        include_roots=[tier_root(child) / "stdlib" / "lib"],
+        include_roots=[
+            tier_root(child) / "stdlib" / "lib",
+            tier_root(child) / "collections" / "lib",
+        ],
         asm=child_asm,
     )
     assert fault_bin is not None

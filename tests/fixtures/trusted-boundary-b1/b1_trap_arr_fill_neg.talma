@@ -1,0 +1,2 @@
+(use "std/array")
+(defn main () i32 (let a (arrFill (arrNew 3) -1 0) 0))

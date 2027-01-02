@@ -126,7 +126,7 @@ else
   set -- $I_LIST
   IFS=$OLD_IFS
   set +f
-  set -- "$@" -I "$REPO/stdlib/lib" "$ROOT"
+  set -- "$@" -I "$REPO/collections/lib" -I "$REPO/stdlib/lib" "$ROOT"
 fi
 
 WORK=

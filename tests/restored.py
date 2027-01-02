@@ -1448,9 +1448,30 @@ def suite_borrow_rc() -> None:
     if parent_noident_work.exists():
         shutil.rmtree(parent_noident_work)
     parent_noident_work.mkdir()
-    _, parent_noident_bin = compile_fixture(
-        "r4/fallible_stat.talma", "borrow-rc-fallible-noident-parent",
+    stagea_tree = SCRATCH / "borrow-rc-stagea-tree"
+    if stagea_tree.exists():
+        shutil.rmtree(stagea_tree)
+    stagea_tree.mkdir()
+    stagea_archive = SCRATCH / "borrow-rc-stagea-tree.tar"
+    stagea_proc = run_command(
+        ["git", "archive", "tier/trusted-boundary-stage-a",
+         "current", "assembler", "stdlib", "collections"],
+        cwd=ROOT,
+    )
+    require_ok(stagea_proc, "borrow-rc-fallible-noident-parent: git archive stage a")
+    stagea_archive.write_bytes(stagea_proc.stdout)
+    require_ok(run_command(["tar", "-xf", str(stagea_archive),
+                            "-C", str(stagea_tree)]),
+               "borrow-rc-fallible-noident-parent: extract stage a")
+    _, parent_noident_bin = compile_source(
+        fixture("r4/fallible_stat.talma"), "borrow-rc-fallible-noident-parent",
         compiler=match_parent_compiler,
+        include_roots=[
+            stagea_tree / "current" / "lib",
+            stagea_tree / "stdlib" / "lib",
+            stagea_tree / "collections" / "lib",
+        ],
+        link=True,
     )
     assert parent_noident_bin is not None
     parent_noident_proc, parent_noident_counts = run_mc(parent_noident_bin,
@@ -4016,13 +4037,19 @@ def suite_h2_digit_fuse() -> None:
         )
         child_clif, child_bin = compile_source(
             child_source, f"h2-workload-{name}-child",
-            compiler=COMPILER, include_roots=[ROOT / "stdlib" / "lib"],
+            compiler=COMPILER,
+            include_roots=[ROOT / "stdlib" / "lib", ROOT / "collections" / "lib"],
         )
         assert parent_bin is not None and child_bin is not None
-        require_h2_workload_clif(parent_clif, child_clif, name, f"h2-workload-{name}")
+        from parent import normalize_child_raw_workload
+        child_norm = SCRATCH / f"h2-workload-{name}-child-norm.clif"
+        child_norm.write_bytes(normalize_child_raw_workload(
+            parent_clif.read_bytes(), child_clif.read_bytes(), name
+        ))
+        require_h2_workload_clif(parent_clif, child_norm, name, f"h2-workload-{name}")
         if name == "json_filter":
             require_range_lowered(parent_clif, ("jNumGo", "jHex4"), "h2-json-filter-parent")
-            require_range_lowered(child_clif, ("jNumGo", "jHex4"), "h2-json-filter-child")
+            require_range_lowered(child_norm, ("jNumGo", "jHex4"), "h2-json-filter-child")
             child_json_filter_binary = child_bin
             print("restored h2-workload-json_filter: CLIF differs only in fused appNum and length-guarded parser; range-check lowering and 7/7 markers preserved")
         else:
@@ -4540,25 +4567,31 @@ def suite_h2_wordlit_length() -> None:
         )
         child_clif, child_bin = compile_source(
             child_source, f"h2wl-workload-{name}-child",
-            compiler=COMPILER, include_roots=[ROOT / "stdlib" / "lib"],
+            compiler=COMPILER,
+            include_roots=[ROOT / "stdlib" / "lib", ROOT / "collections" / "lib"],
         )
         assert parent_bin is not None and child_bin is not None
+        from parent import normalize_child_raw_workload
+        child_norm = SCRATCH / f"h2wl-workload-{name}-child-norm.clif"
+        child_norm.write_bytes(normalize_child_raw_workload(
+            parent_clif.read_bytes(), child_clif.read_bytes(), name
+        ))
         if name == "json_filter":
             parent_bytes = parent_clif.read_bytes()
-            child_bytes = child_clif.read_bytes()
+            child_bytes = child_norm.read_bytes()
             require_confined_transition(
                 parent_bytes, child_bytes,
                 H2_WORDLIT_ALLOWED_WORKLOAD | {"appNum"}, f"h2wl-workload-{name}",
             )
             require_appnum_pair_new(parent_bytes, child_bytes, f"h2wl-workload-{name}")
-            require_h2wl_json_parser_clif(child_clif, "h2wl-workload-json_filter")
+            require_h2wl_json_parser_clif(child_norm, "h2wl-workload-json_filter")
             require_range_lowered(parent_clif, ("jNumGo", "jHex4"), "h2wl-json-parent")
-            require_range_lowered(child_clif, ("jNumGo", "jHex4"), "h2wl-json-child")
+            require_range_lowered(child_norm, ("jNumGo", "jHex4"), "h2wl-json-child")
             child_json_filter_binary = child_bin
             print("restored h2wl-workload-json_filter: CLIF differs only in length-guarded parser and one-pass appNum; markers 7/7 and range-check preserved")
         else:
             require_appnum_transition(
-                parent_clif.read_bytes(), child_clif.read_bytes(),
+                parent_clif.read_bytes(), child_norm.read_bytes(),
                 f"h2wl-workload-{name}",
             )
             print(f"restored h2wl-workload-{name}: CLIF differs only in appNum")
@@ -4961,28 +4994,34 @@ def suite_h2_digit_onepass() -> None:
         )
         child_clif, child_bin = compile_source(
             child_source, f"h2op-workload-{name}-child",
-            compiler=COMPILER, include_roots=[ROOT / "stdlib" / "lib"],
+            compiler=COMPILER,
+            include_roots=[ROOT / "stdlib" / "lib", ROOT / "collections" / "lib"],
         )
         assert parent_bin is not None and child_bin is not None
+        from parent import normalize_child_raw_workload
+        child_norm = SCRATCH / f"h2op-workload-{name}-child-norm.clif"
+        child_norm.write_bytes(normalize_child_raw_workload(
+            parent_clif.read_bytes(), child_clif.read_bytes(), name
+        ))
         if name == "json_filter":
             require_confined_transition(
-                parent_clif.read_bytes(), child_clif.read_bytes(),
+                parent_clif.read_bytes(), child_norm.read_bytes(),
                 frozenset({"appNum", "jExpect", "jRec", "jArrayGo", "main"}),
                 f"h2op-workload-{name}",
             )
         else:
             require_appnum_transition(
-                parent_clif.read_bytes(), child_clif.read_bytes(),
+                parent_clif.read_bytes(), child_norm.read_bytes(),
                 f"h2op-workload-{name}",
             )
         require_h2op_parent_fused(parent_clif, "appNum", f"h2op-workload-{name}-parent")
-        require_h2op_onepass_appnum(child_clif, "appNum", f"h2op-workload-{name}-child")
+        require_h2op_onepass_appnum(child_norm, "appNum", f"h2op-workload-{name}-child")
         if name == "json_filter":
-            text = child_clif.read_text(encoding="utf-8")
+            text = child_norm.read_text(encoding="utf-8")
             require(text.count("; tw3-static-app") == 7
                     and text.count("; tw3-static-expect") == 7,
                     "h2op-workload-json_filter: static-bytes markers are not 7/7")
-            require_range_lowered(child_clif, ("jNumGo", "jHex4"), "h2op-json-child")
+            require_range_lowered(child_norm, ("jNumGo", "jHex4"), "h2op-json-child")
             child_json_filter_binary = child_bin
         print(f"restored h2op-workload-{name}: CLIF differs only in one-pass appNum")
         positive(f"h2op-workload-{name}-clif")
@@ -9497,8 +9536,8 @@ def lp_parent_state() -> dict:
             "70de460c9896a02b7ff7a6960afa5668c4b28611cd7b5406ce962872db3df3ec",
             f"loader-pair-lifetime: elab-structures ledger row changed: {elab_row[0:4]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2674546 and digest(seed_bytes) ==
-            "8c4bce7a430900034a1df9eb1431904fc4427f3724ae406eb4f428273c0799a7",
+    require(len(seed_bytes) == 2699216 and digest(seed_bytes) ==
+            "2719a93fe1161e19482624f17cc3c736521698dddf0442b81b44f940fa922e75",
             "loader-pair-lifetime: current seed mismatch")
     require(index >= 1, "loader-pair-lifetime: ledger row has no parent tier row")
     parent_row = rows[index - 1]
@@ -9572,7 +9611,7 @@ def suite_loader_pair_lifetime() -> None:
             "88b334a5f5d8c90de521e0d7b93b9053f575d5183b315fd472493a8caeaeadb2",
             "loader-pair-lifetime: compiler root source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "loader.talma").read_bytes()) ==
-            "078617a64ee1421e1f5a171ea4104ed76ff29360a8d71cf777e427ae89744f8b",
+            "fdfa7d61f0f9c6b02913ad9c892964f3d2419f3587481f7e8592985306c3b176",
             "loader-pair-lifetime: loader source hash changed")
     parent_state = lp_parent_state()
     parent_compiler = parent_state["compiler"]
@@ -9696,9 +9735,9 @@ def suite_loader_pair_lifetime() -> None:
     require(digest(parent_driver_clif.read_bytes()) ==
             "0625d0216d9f8730f23c367810a6363a6de667dabfb9f239382d105183784575",
             "loader-pair-lifetime: parent driver CLIF changed")
-    require(child_driver_clif.stat().st_size == 2674805
+    require(child_driver_clif.stat().st_size == 2699475
             and digest(child_driver_clif.read_bytes()) ==
-            "fea32ed7a1e07458cf87dbc0356853b424cac09018055f319ed5563eb8b52511",
+            "64794b8abc1ce1605a33e50814f7a105cb195adc2e2665da52ad01c9646b658d",
             "loader-pair-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "lp-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()
@@ -9952,8 +9991,8 @@ def se_parent_state() -> dict:
             and row[4] == "current/lib/cmp/emit.talma",
             f"emit-structure-lifetime: ledger row changed: {row[:5]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2674546 and digest(seed_bytes) ==
-            "8c4bce7a430900034a1df9eb1431904fc4427f3724ae406eb4f428273c0799a7",
+    require(len(seed_bytes) == 2699216 and digest(seed_bytes) ==
+            "2719a93fe1161e19482624f17cc3c736521698dddf0442b81b44f940fa922e75",
             "emit-structure-lifetime: current seed mismatch")
     matches = [i for i, item in enumerate(rows) if item[0] == "compiler-lifetime-loader-pairs"]
     require(len(matches) == 1, "emit-structure-lifetime: ledger has no unique parent row")
@@ -10091,7 +10130,7 @@ def suite_emit_structure_lifetime() -> None:
             "88b334a5f5d8c90de521e0d7b93b9053f575d5183b315fd472493a8caeaeadb2",
             "emit-structure-lifetime: compiler root source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "loader.talma").read_bytes()) ==
-            "078617a64ee1421e1f5a171ea4104ed76ff29360a8d71cf777e427ae89744f8b",
+            "fdfa7d61f0f9c6b02913ad9c892964f3d2419f3587481f7e8592985306c3b176",
             "emit-structure-lifetime: loader source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "emit.talma").read_bytes()) ==
             "f31d842242489c1b1930b99d3a29c8b0996a2b1f8be4c51e4b1f8eba1fdedd70",
@@ -10319,9 +10358,9 @@ def suite_emit_structure_lifetime() -> None:
             and digest(parent_driver_clif.read_bytes()) ==
             "971b205daa4123ed0ae7bcc8226d97b1b433396bb38748063369c71f05a202b5",
             "emit-structure-lifetime: parent driver CLIF changed")
-    require(child_driver_clif.stat().st_size == 2674805
+    require(child_driver_clif.stat().st_size == 2699475
             and digest(child_driver_clif.read_bytes()) ==
-            "fea32ed7a1e07458cf87dbc0356853b424cac09018055f319ed5563eb8b52511",
+            "64794b8abc1ce1605a33e50814f7a105cb195adc2e2665da52ad01c9646b658d",
             "emit-structure-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "se-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()
@@ -10597,8 +10636,8 @@ def es_parent_state() -> dict:
             and row[4] == "current/lib/cmp/elab.talma",
             f"elab-scope-lifetime: current ledger row changed: {row[:5]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2674546 and digest(seed_bytes) ==
-            "8c4bce7a430900034a1df9eb1431904fc4427f3724ae406eb4f428273c0799a7",
+    require(len(seed_bytes) == 2699216 and digest(seed_bytes) ==
+            "2719a93fe1161e19482624f17cc3c736521698dddf0442b81b44f940fa922e75",
             "elab-scope-lifetime: current seed mismatch")
     matches = [i for i, item in enumerate(rows)
                if item[0] == "compiler-lifetime-emit-structures"]
@@ -10740,7 +10779,7 @@ def suite_elab_scope_lifetime() -> None:
             "88b334a5f5d8c90de521e0d7b93b9053f575d5183b315fd472493a8caeaeadb2",
             "elab-scope-lifetime: compiler root source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "loader.talma").read_bytes()) ==
-            "078617a64ee1421e1f5a171ea4104ed76ff29360a8d71cf777e427ae89744f8b",
+            "fdfa7d61f0f9c6b02913ad9c892964f3d2419f3587481f7e8592985306c3b176",
             "elab-scope-lifetime: loader source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "emit.talma").read_bytes()) ==
             "f31d842242489c1b1930b99d3a29c8b0996a2b1f8be4c51e4b1f8eba1fdedd70",
@@ -10883,20 +10922,20 @@ def suite_elab_scope_lifetime() -> None:
     require(parent_self_run.stdout == seed_bytes and child_self_run.stdout == seed_bytes,
             "elab-scope-lifetime: interposed self-compile output differs from seed")
     require(parent_self_totals == {
-        "malloc": 1516355, "free": 121816, "live": 1394539, "invalid_free": 0, "double_free": 0,
-        "requested_bytes": 72447896, "freed_requested_bytes": 20028208,
-        "live_requested_bytes": 52419688, "peak_live_requested_bytes": 60873096,
+        "malloc": 1528215, "free": 122684, "live": 1405531, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 72871680, "freed_requested_bytes": 20068120,
+        "live_requested_bytes": 52803560, "peak_live_requested_bytes": 61249664,
     }, f"elab-scope-lifetime: parent self totals changed: {parent_self_totals}")
     require(child_self_totals == {
-        "malloc": 1516374, "free": 136480, "live": 1379894, "invalid_free": 0, "double_free": 0,
-        "requested_bytes": 72718184, "freed_requested_bytes": 20649976,
-        "live_requested_bytes": 52068208, "peak_live_requested_bytes": 60521616,
+        "malloc": 1528234, "free": 137402, "live": 1390832, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 73141968, "freed_requested_bytes": 20691184,
+        "live_requested_bytes": 52450784, "peak_live_requested_bytes": 60896888,
     }, f"elab-scope-lifetime: child self totals changed: {child_self_totals}")
-    require(parent_self_totals["live"] - child_self_totals["live"] == 14645
-            and parent_self_totals["live_requested_bytes"] - child_self_totals["live_requested_bytes"] == 351480,
+    require(parent_self_totals["live"] - child_self_totals["live"] == 14699
+            and parent_self_totals["live_requested_bytes"] - child_self_totals["live_requested_bytes"] == 352776,
             "elab-scope-lifetime: self-compile scope reduction changed")
     require(es_scope_live_symbols(parent_compiler, SCRATCH / "cl-report-es-self-parent")
-            == {"D$$cmp_2felab$$scopeExtend": (14278, 342672)},
+            == {"D$$cmp_2felab$$scopeExtend": (14332, 343968)},
             "elab-scope-lifetime: self-compile parent attribution changed")
     require(es_scope_live_symbols(COMPILER, SCRATCH / "cl-report-es-self-child") == {},
             "elab-scope-lifetime: self-compile child retains live scope cells")
@@ -10923,9 +10962,9 @@ def suite_elab_scope_lifetime() -> None:
             and digest(parent_driver_clif.read_bytes()) ==
             "156585d5ff75542a0aa455902bfc3ae28520120c169bcf4435a24b28fc164283",
             "elab-scope-lifetime: parent driver CLIF changed")
-    require(child_driver_clif.stat().st_size == 2674805
+    require(child_driver_clif.stat().st_size == 2699475
             and digest(child_driver_clif.read_bytes()) ==
-            "fea32ed7a1e07458cf87dbc0356853b424cac09018055f319ed5563eb8b52511",
+            "64794b8abc1ce1605a33e50814f7a105cb195adc2e2665da52ad01c9646b658d",
             "elab-scope-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "es-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()
@@ -11355,7 +11394,7 @@ def suite_rc_scratch_lifetime() -> None:
             "88b334a5f5d8c90de521e0d7b93b9053f575d5183b315fd472493a8caeaeadb2",
             "rc-scratch-lifetime: compiler root source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "loader.talma").read_bytes()) ==
-            "078617a64ee1421e1f5a171ea4104ed76ff29360a8d71cf777e427ae89744f8b",
+            "fdfa7d61f0f9c6b02913ad9c892964f3d2419f3587481f7e8592985306c3b176",
             "rc-scratch-lifetime: loader source hash changed")
     require(digest((ROOT / "current" / "lib" / "cmp" / "emit.talma").read_bytes()) ==
             "f31d842242489c1b1930b99d3a29c8b0996a2b1f8be4c51e4b1f8eba1fdedd70",
@@ -11386,8 +11425,8 @@ def suite_rc_scratch_lifetime() -> None:
             and row[4] == "current/lib/cmp/rc.talma",
             f"rc-scratch-lifetime: current ledger row changed: {row[:5]}")
     seed_bytes = (ROOT / "current" / "frozen.clif").read_bytes()
-    require(len(seed_bytes) == 2674546 and digest(seed_bytes) ==
-            "8c4bce7a430900034a1df9eb1431904fc4427f3724ae406eb4f428273c0799a7",
+    require(len(seed_bytes) == 2699216 and digest(seed_bytes) ==
+            "2719a93fe1161e19482624f17cc3c736521698dddf0442b81b44f940fa922e75",
             "rc-scratch-lifetime: current seed mismatch")
     parent_state = rc_parent_state()
     parent_compiler = parent_state["compiler"]
@@ -11521,14 +11560,14 @@ def suite_rc_scratch_lifetime() -> None:
     require(parent_self_run.stdout == seed_bytes and child_self_run.stdout == seed_bytes,
             "rc-scratch-lifetime: interposed self-compile output differs from seed")
     require(parent_self_totals == {
-        "malloc": 1516367, "free": 136106, "live": 1380261, "invalid_free": 0, "double_free": 0,
-        "requested_bytes": 72709936, "freed_requested_bytes": 20632920,
-        "live_requested_bytes": 52077016, "peak_live_requested_bytes": 60530424,
+        "malloc": 1528227, "free": 137028, "live": 1391199, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 73133720, "freed_requested_bytes": 20674128,
+        "live_requested_bytes": 52459592, "peak_live_requested_bytes": 60905696,
     }, f"rc-scratch-lifetime: parent self totals changed: {parent_self_totals}")
     require(child_self_totals == {
-        "malloc": 1516374, "free": 136480, "live": 1379894, "invalid_free": 0, "double_free": 0,
-        "requested_bytes": 72718184, "freed_requested_bytes": 20649976,
-        "live_requested_bytes": 52068208, "peak_live_requested_bytes": 60521616,
+        "malloc": 1528234, "free": 137402, "live": 1390832, "invalid_free": 0, "double_free": 0,
+        "requested_bytes": 73141968, "freed_requested_bytes": 20691184,
+        "live_requested_bytes": 52450784, "peak_live_requested_bytes": 60896888,
     }, f"rc-scratch-lifetime: child self totals changed: {child_self_totals}")
     require(parent_self_totals["live"] - child_self_totals["live"] == 367
             and parent_self_totals["live_requested_bytes"]
@@ -11570,9 +11609,9 @@ def suite_rc_scratch_lifetime() -> None:
             and digest(parent_driver_clif.read_bytes()) ==
             "e590386ed9121a798210cd7f7bbec6ab9924706e961469b65bfab1a672e8710c",
             "rc-scratch-lifetime: parent driver CLIF changed")
-    require(child_driver_clif.stat().st_size == 2674805
+    require(child_driver_clif.stat().st_size == 2699475
             and digest(child_driver_clif.read_bytes()) ==
-            "fea32ed7a1e07458cf87dbc0356853b424cac09018055f319ed5563eb8b52511",
+            "64794b8abc1ce1605a33e50814f7a105cb195adc2e2665da52ad01c9646b658d",
             "rc-scratch-lifetime: child driver CLIF changed")
     direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "rc-mc-direct", link=False)
     direct_bytes = direct_clif.read_bytes()
@@ -12067,6 +12106,211 @@ def suite_trusted_boundary() -> None:
     fault("tb-mutant-prelude-extern-call")
 
 
+
+def suite_trusted_boundary_b1() -> None:
+    entry_diag = "entry argv may flow only to argIntoBuffer"
+    ptr_module = "raw pointer type requires trusted module: ptr in module "
+    work = SCRATCH / "b1-work"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    (work / "sub.txt").write_bytes(b"abc")
+    env = bytes_env({
+        b"B1_VAL": b"hello",
+        b"B1_EMPTY": b"",
+        b"B1_GUARD": b"abcd",
+    })
+
+    # Pointer-free checked API positive behavior and Result mapping.
+    expect_run("trusted-boundary-b1/b1_apis_positive.talma", "b1-apis-positive",
+               stdout=b"b1 ok\n")
+    expect_run("trusted-boundary-b1/b1_arg_into_positive.talma", "b1-arg-into-positive",
+               args=["hello"], stdout=b"hello")
+    expect_run("trusted-boundary-b1/b1_arg_into_errors.talma", "b1-arg-into-errors",
+               args=["abcdef"])
+    expect_run("trusted-boundary-b1/b1_fallible_io.talma", "b1-fallible-io",
+               cwd=work)
+    expect_run("trusted-boundary-b1/b1_fallible_env.talma", "b1-fallible-env",
+               env=env)
+    expect_run("trusted-boundary-b1/b1_fallible_path.talma", "b1-fallible-path")
+    expect_run("trusted-boundary-b1/b1_fallible_statdir.talma", "b1-fallible-statdir",
+               cwd=work)
+
+    # Platform mirror pointer-free replacements.
+    plat_work = SCRATCH / "b1-plat-work"
+    if plat_work.exists():
+        shutil.rmtree(plat_work)
+    plat_work.mkdir(parents=True)
+    (plat_work / "sub.txt").write_bytes(b"abc")
+    for name, cwd_run, run_env, args in (
+        ("b1_plat_io", plat_work, None, None),
+        ("b1_plat_env", None, env, None),
+        ("b1_plat_path", None, None, None),
+        ("b1_plat_statdir", plat_work, None, None),
+    ):
+        _, binary = compile_fixture(
+            f"trusted-boundary-b1/{name}.talma", f"b1-{name}-plat",
+            extra=PLATFORM_EXTRA,
+        )
+        assert binary is not None
+        proc = run_command([str(binary), *(args or [])], cwd=cwd_run, env=run_env)
+        require(proc.returncode == 0, f"b1-{name}-platform: rc={proc.returncode}")
+        positive(f"b1-{name}-platform")
+
+    # Traps with exit-136 semantics.
+    trap_names = [
+        "b1_trap_new_filled_neg_cap",
+        "b1_trap_new_filled_big_cap",
+        "b1_trap_new_filled_fill_neg",
+        "b1_trap_new_filled_fill_big",
+        "b1_trap_arr_fill_neg",
+        "b1_trap_arr_fill_big",
+        "b1_trap_append_buffer_off_neg",
+        "b1_trap_append_buffer_n_neg",
+        "b1_trap_append_buffer_off_gt",
+        "b1_trap_append_buffer_n_gt",
+        "b1_trap_append_buffer_zero_off_gt",
+        "b1_trap_append_buffer_overflow",
+        "b1_trap_append_view_overflow",
+    ]
+    for name in trap_names:
+        expect_run(f"trusted-boundary-b1/{name}.talma", f"b1-{name}", rc=136)
+
+    # Guard-page positives and guard-before-trap arms.
+    _, guard_bin, guard_proc = expect_run(
+        "trusted-boundary-b1/b1_guard_page.talma", "b1-guard-page",
+        env=env, input_data=b"WXYZ",
+    )
+    require(guard_proc.stdout == b"WWWWWWWWWWWWWWWWguard ok\n",
+            f"b1-guard-page: stdout={guard_proc.stdout!r}")
+    expect_run("trusted-boundary-b1/b1_guard_trap_append.talma",
+               "b1-guard-trap-append", rc=136)
+    expect_run("trusted-boundary-b1/b1_guard_trap_arrfill.talma",
+               "b1-guard-trap-arrfill", rc=136)
+
+    # Entry-boundary exception positives and compile-fail arms.
+    expect_run("trusted-boundary-b1/entry_allowed.talma", "b1-entry-allowed")
+    expect_run("trusted-boundary-b1/entry_empty_main.talma", "b1-entry-empty-main")
+    for rel, tag, diag in (
+        ("entry_argv_alias.talma", "b1-entry-alias", entry_diag),
+        ("entry_argv_tuple.talma", "b1-entry-tuple", entry_diag),
+        ("entry_argv_return.talma", "b1-entry-return", entry_diag),
+        ("entry_argv_condition.talma", "b1-entry-condition", entry_diag),
+        ("entry_argv_pass.talma", "b1-entry-pass", entry_diag),
+        ("entry_argv_closure.talma", "b1-entry-closure", entry_diag),
+        ("entry_argv_wrong_pos.talma", "b1-entry-wrong-pos", entry_diag),
+        ("entry_argv_local_shadow.talma", "b1-entry-local-shadow", entry_diag),
+        ("entry_argv_let_shadow.talma", "b1-entry-let-shadow", entry_diag),
+        ("entry_argv_raw_load.talma", "b1-entry-raw-load",
+         "raw memory operation requires trusted module: loadI8"),
+        ("entry_argv_ptr_arith.talma", "b1-entry-ptr-arith",
+         "pointer arithmetic requires trusted module: iadd"),
+        ("entry_argv_nonmain_ptr.talma", "b1-entry-nonmain-ptr",
+         ptr_module + "tests/fixtures/trusted-boundary-b1/entry_argv_nonmain_ptr.talma"),
+        ("entry_badmain_extra_ptr.talma", "b1-entry-badmain-extra",
+         ptr_module + "tests/fixtures/trusted-boundary-b1/entry_badmain_extra_ptr.talma"),
+        ("entry_badmain_ptr_ret.talma", "b1-entry-badmain-ret",
+         ptr_module + "tests/fixtures/trusted-boundary-b1/entry_badmain_ptr_ret.talma"),
+    ):
+        expect_compile_error(f"trusted-boundary-b1/{rel}", tag, diag)
+
+    # Safe workloads compile unmarked and without raw forms after allowance removal.
+    workloads = ("dir_walk", "expr_interp", "json_filter", "literal_search", "sort_map")
+    safe_sources = {}
+    safe_binaries = {}
+    for name in workloads:
+        source = ROOT / "benchmarks" / "workloads" / name / "safe" / f"{name}.talma"
+        safe_sources[name] = source
+        clif, binary = compile_source(source, f"b1-safe-{name}", link=True)
+        assert binary is not None and clif.stat().st_size > 0
+        safe_binaries[name] = binary
+        positive(f"b1-safe-{name}-compiles-unmarked")
+
+    # Fire-on-fault: re-adding a raw form to a safe workload copy rejects.
+    raw_readd = SCRATCH / "b1-safe-raw-readd.talma"
+    raw_source = safe_sources["literal_search"].read_bytes()
+    raw_readd.write_bytes(raw_source + b"\n(bytes b1raw \"x\")\n(defn b1RawReadd () i64 (let p (addrOf b1raw) (loadI8 p)))\n")
+    proc = run_command([str(COMPILER), *include_args(), str(raw_readd)])
+    require(proc.returncode != 0
+            and b"addrOf requires trusted module" in proc.stderr
+            and not proc.stdout,
+            f"b1-safe-raw-readd: rc={proc.returncode} err={proc.stderr[:200]!r}")
+    fault("b1-safe-raw-readd-rejects")
+
+    # Compiler mutant disabling the entry-boundary restriction is rejected by its arm.
+    entry_off = fault_compiler_edits(
+        [("lib/cmp/loader.talma", "(icmpEq vshape 100)", "0")],
+        "b1-entry-off",
+    )
+    accepted = compile_proc("trusted-boundary-b1/entry_argv_alias.talma",
+                            compiler=entry_off)
+    rejected = compile_proc("trusted-boundary-b1/entry_argv_alias.talma")
+    require(accepted.returncode == 0 and accepted.stdout and not accepted.stderr,
+            f"b1-entry-mutant: mutant did not accept rc={accepted.returncode} err={accepted.stderr[:120]!r}")
+    require(rejected.returncode != 0 and entry_diag.encode() in rejected.stderr,
+            f"b1-entry-mutant: unmutated child did not reject rc={rejected.returncode}")
+    fault("b1-mutant-entry-restriction-disabled")
+
+    # Compiler mutant disabling the unmarked raw-form check accepts the raw re-add.
+    raw_off = fault_compiler_edits(
+        [("lib/cmp/loader.talma",
+          "(mlRawCheckForms mod (mlModKeyP mod) (mlModKeyL mod) forms 0 (listLen forms))",
+          "0")],
+        "b1-raw-off",
+    )
+    accepted = run_command([str(raw_off), *include_args(), str(raw_readd)])
+    rejected = run_command([str(COMPILER), *include_args(), str(raw_readd)])
+    require(accepted.returncode == 0 and accepted.stdout and not accepted.stderr,
+            f"b1-raw-mutant: mutant did not accept rc={accepted.returncode} err={accepted.stderr[:120]!r}")
+    require(rejected.returncode != 0
+            and b"addrOf requires trusted module" in rejected.stderr,
+            f"b1-raw-mutant: unmutated child did not reject rc={rejected.returncode}")
+    fault("b1-mutant-unmarked-raw-check-disabled")
+
+    # Ownership balance and Valgrind cleanliness for API fixtures and safe workloads.
+    work_tree = work / "tree"
+    work_tree.mkdir()
+    for i in range(12):
+        d = work_tree / f"d{i % 3}"
+        d.mkdir(exist_ok=True)
+        (d / f"f{i}.txt").write_bytes(b"x" * (i + 1))
+    workload_args = {
+        "dir_walk": [str(work_tree)],
+        "expr_interp": ["200"],
+        "json_filter": ["100"],
+        "literal_search": ["20000"],
+        "sort_map": ["200"],
+    }
+    for name in workloads:
+        binary = safe_binaries[name]
+        proc, counts = run_mc(binary, workload_args[name], cwd=work)
+        require(proc.returncode == 0, f"b1-safe-{name}-interposer: rc={proc.returncode}")
+        require(counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+                f"b1-safe-{name}-interposer: MFLB={counts}")
+        positive(f"b1-safe-{name}-interposer-balance")
+        valgrind_clean(binary, f"b1-safe-{name}", args=workload_args[name], cwd=work)
+        positive(f"b1-safe-{name}-valgrind")
+    for name in ("b1_apis_positive", "b1_arg_into_positive", "b1_fallible_io",
+                 "b1_fallible_env", "b1_fallible_path", "b1_fallible_statdir"):
+        _, binary = compile_fixture(f"trusted-boundary-b1/{name}.talma", f"b1-mc-{name}")
+        assert binary is not None
+        args = ["hello"] if name == "b1_arg_into_positive" else None
+        cwd_run = work if name in ("b1_fallible_io", "b1_fallible_statdir") else None
+        run_env = env if name == "b1_fallible_env" else None
+        if name in ("b1_apis_positive",):
+            work_copy = work / "sub.txt"
+        proc, counts = run_mc(binary, args, run_env, cwd_run)
+        require(proc.returncode == 0, f"b1-{name}-interposer: rc={proc.returncode}")
+        require(counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+                f"b1-{name}-interposer: MFLB={counts}")
+        positive(f"b1-{name}-interposer-balance")
+        if name != "b1_arg_into_positive":
+            valgrind_clean(binary, f"b1-{name}", args=args, env=run_env, cwd=cwd_run)
+            positive(f"b1-{name}-valgrind")
+    valgrind_clean(guard_bin, "b1-guard-page", env=env, input_data=b"WXYZ")
+    positive("b1-guard-page-valgrind")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -12096,6 +12340,7 @@ SUITES = (
     ("elab-scope-lifetime", suite_elab_scope_lifetime),
     ("rc-scratch-lifetime", suite_rc_scratch_lifetime),
     ("trusted-boundary", suite_trusted_boundary),
+    ("trusted-boundary-b1", suite_trusted_boundary_b1),
 )
 
 
