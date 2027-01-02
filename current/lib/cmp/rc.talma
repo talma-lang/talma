@@ -74,7 +74,7 @@
         (let entry (fnFind fns (defnEntryNp de) (defnEntryNl de))
           (let sig (fnEntrySig entry)
             (let env (tEnvFromParams (fnSigParams sig) 0
-                                       (listLen (fnSigParams sig)) 0)
+                                       (listLen (fnSigParams sig)) 0 owner)
               ; T16L M2: seed the borrowEnv (base-1) with this defn's BORROW params
               ; (calleeParamEscapes(self, i)==0) — the alias-safe base case.
               (let be0 (seedBorrowEnv (fnSigParams sig) 0
@@ -1556,7 +1556,7 @@
         ; predicate borrowConsumedOnly; C2 = aliasSafe(g), unchanged).
         (let elided (iand isSafe (icmpEq (icmpEq newVal2 newVal) 0))
         (let newBody (crwTerm body
-                                       (tEnvExtend env np nl vty)
+                                       (tEnvExtend env np nl vty owner)
                                        fns data inTail borrows
                                        (if (icmpEq isSafe 0) be
                                            (borrowEnvAdd be np nl owner))
@@ -1659,7 +1659,7 @@
                                   0)
 (if (icmpEq (usedBelow body np nl) 0)
                         (let newBody (crwTerm body
-                                                   (tEnvExtend env np nl vty)
+                                                   (tEnvExtend env np nl vty owner)
                                                    fns data inTail borrows be vt transmutes aliasMode scratch owner)
                           (let bty (loadI64 (iadd scratch 8))
                             (let _ (storeI64 bty (iadd scratch 8))
@@ -1671,7 +1671,7 @@
                                         (tLet (addrOf kwUnderscore) 1 eff (keepTerm newBody body))))))))
                         (let body1 (substVarTerm body np nl rnp rnl)
                         (let newBody (crwTerm body1
-                                                   (tEnvExtend env np nl vty)
+                                                   (tEnvExtend env np nl vty owner)
                                                    fns data inTail borrows be vt transmutes aliasMode scratch owner)
                           (let bty (loadI64 (iadd scratch 8))
                             (let _ (storeI64 bty (iadd scratch 8))
@@ -1834,10 +1834,10 @@
       ; ownFnType and IS captured by the inner lambda via the
       ; regular capture-by-value path.
       (let ownFnType (fnSigToFnType (fnSig params ret (ccTail)))
-        (let bodyEnv0 (tEnvFromParams params 0 (listLen params) env)
+        (let bodyEnv0 (tEnvFromParams params 0 (listLen params) env owner)
           (let bodyEnv (if (icmpEq selfNp 0)
                             bodyEnv0
-                            (tEnvExtend bodyEnv0 selfNp selfNl ownFnType))
+                            (tEnvExtend bodyEnv0 selfNp selfNl ownFnType owner))
             ; lambda body is a NEW function scope — its body is tail-position.
             ; T16L M2: reset borrowEnv to EMPTY (0) inside the lambda — a binding's
             ; alias-safety doesn't cross the closure boundary (a captured value's

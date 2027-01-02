@@ -1,0 +1,43 @@
+; t-env-lifetime positive fixture: exercises type-environment chain cells
+; created by tEnvExtend during typecheck (function parameters, let binders,
+; fn-rec self-name) and during RC rewriting (lambda parameters, fn-rec self
+; name, and let binders). Expected stdout is "t-env ok\n" and exit 0.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes msg "t-env ok\n")
+(data Box (MkBox (v i64)))
+
+(defn peekBox ((b Box)) i64
+  (match b
+    ((MkBox v) v)
+    (_ 0)))
+
+(defn addParams ((x i64) (y i64)) i64
+  (let z (iadd x y)
+    (let w (iadd z 1)
+      w)))
+
+(defn recSum ((n i64)) i64
+  (let f (fn-rec rec ((k i64) (acc i64)) i64
+           (if (icmpEq k 0)
+               acc
+               (rec (isub k 1) (iadd acc k))))
+    (f n 0)))
+
+(defn useBox ((b Box)) i64
+  (let alias b
+    (let v (peekBox alias)
+      (iadd v (peekBox b)))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let h (fn ((v i64)) i64 (let z (iadd v 2) z))
+    (let a (addParams 3 4)
+      (let b (recSum 4)
+        (let c (useBox (mkBox 5))
+          (let d (h 6)
+            (let ok (iand (icmpEq a 8)
+                      (iand (icmpEq b 10)
+                        (iand (icmpEq c 10)
+                              (icmpEq d 8))))
+              (let _ (write 1 (addrOf msg) 9)
+                (if ok (exit 0) (exit 2))))))))))

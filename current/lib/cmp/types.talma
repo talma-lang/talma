@@ -655,8 +655,15 @@
 (defn tEnvEmpty () i64 0)
 
 
-(defn tEnvExtend ((parent i64) (np i64) (nl i64) (ty Type)) i64
-  (tuple parent np nl ty))
+; Type-environment phase-local owner registry. Each fresh tEnv cell from
+; tEnvExtend is recorded once in the creating phase's owner list and
+; released once by value after the last tEnvFind read, before the phase
+; returns. Parent handles, name slices, and Type handles are borrowed views
+; and are never freed through a tEnv cell.
+(defn tEnvExtend ((parent i64) (np i64) (nl i64) (ty Type) (owner i64)) i64
+  (let cell (tuple parent np nl ty)
+    (let _ (listPush owner cell)
+      cell)))
 
 
 ; Look up a name in tEnv. Returns the Type or 0 if not found. Callers
