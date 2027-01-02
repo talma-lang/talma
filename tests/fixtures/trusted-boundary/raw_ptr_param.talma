@@ -1,0 +1,2 @@
+(defn f ((p ptr)) i64 0)
+(defn main () i32 0)

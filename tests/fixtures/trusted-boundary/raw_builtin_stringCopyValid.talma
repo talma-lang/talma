@@ -1,0 +1,1 @@
+(defn main () i32 (let _ (stringCopyValid 0 1) 0))

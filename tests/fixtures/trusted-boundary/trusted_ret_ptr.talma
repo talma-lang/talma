@@ -1,0 +1,4 @@
+(trusted)
+(export getPtr)
+(bytes cell "x")
+(defn getPtr () ptr (addrOf cell))

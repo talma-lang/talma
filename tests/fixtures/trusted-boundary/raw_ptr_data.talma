@@ -1,0 +1,2 @@
+(data Rec (MkRec (p ptr)))
+(defn main () i32 0)

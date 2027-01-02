@@ -24,18 +24,19 @@
   (mlZero (malloc (imul n 8)) 0 n))
 
 
-; Module record (16 x i64 words, offsets in bytes):
+; Module record (17 x i64 words, offsets in bytes):
 ; 0 idP, 8 idL, 16 encP, 24 encL, 32 forms, 40 imports, 48 exports,
 ; 56 namespace, 64 exportMap, 72 localAll, 80 externNames,
-; 88 importForms, 96 isRoot, 104 pathP, 112 pathL, 120 nsIdx.
+; 88 importForms, 96 isRoot, 104 pathP, 112 pathL, 120 nsIdx,
+; 128 trust (1 when the module carries a valid first-form (trusted) marker).
 ; mod + 56 holds namespace entries in insertion order; mod + 120 holds one
 ; fresh list state cell (listNew 4) of integer positions into that list
 ; sorted ascending by entry name (unsigned bytes, shorter prefix first, ties
 ; in original insertion order). Each module owns one fresh localAll list state
 ; cell and backing block at mod + 72 (listNew 4); no list handle is shared or
 ; copied between modules.
-(defn mlModNew ((idP i64) (idL i64) (encP i64) (encL i64) (forms i64) (isRoot i64)) i64
-  (let m (mlAlloc 16)
+(defn mlModNew ((idP i64) (idL i64) (encP i64) (encL i64) (forms i64) (isRoot i64) (trust i64)) i64
+  (let m (mlAlloc 17)
     (let _ (storeI64 idP m)
       (let _ (storeI64 idL (iadd m 8))
         (let _ (storeI64 encP (iadd m 16))
@@ -50,7 +51,8 @@
                           (let _ (storeI64 (listNew 4) (iadd m 88))
                             (let _ (storeI64 isRoot (iadd m 96))
                               (let _ (storeI64 (listNew 4) (iadd m 120))
-                                m))))))))))))))))
+                                (let _ (storeI64 trust (iadd m 128))
+                                  m)))))))))))))))))
 
 
 ; Context record (13 x i64 words):
@@ -691,18 +693,19 @@
                               (let forms (parseUnit (tokenize src len))
                                 ; enc is a caller-owned raw 2-tuple: copy both scalar
                                 ; fields and free the cell once before mlModNew.
+                                (let trust (mlValidateTrustedMarker forms 0 (listLen forms) 0)
                                 (let enc (mlEncodeId idP idL)
                                   (let encP (getField enc 0)
                                     (let encL (getField enc 1)
                                       (let _ (free enc)
-                                        (let mod (mlModNew idP idL encP encL forms isRoot)
+                                        (let mod (mlModNew idP idL encP encL forms isRoot trust)
                                           (let _ (storeI64 labelP (iadd mod 104))
                                             (let _ (storeI64 labelL (iadd mod 112))
                                               (let _ (storeI64 (listPush (loadI64 (iadd ctx 8)) mod) (iadd ctx 8))
                                                 (let stack2 (mlPushCopy stack mod)
                                                   (let _ (mlScanModuleForms ctx mod forms stack2 0 (listLen forms))
                                                     (let _ (storeI64 (listPush (loadI64 (iadd ctx 16)) mod) (iadd ctx 16))
-                                                      mod)))))))))))))))))))))))))))
+                                                      mod))))))))))))))))))))))))))))
 
 (defn mlCheckStdinUse ((forms i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
@@ -1052,7 +1055,7 @@
                 (let tP (getField target 0)
                   (let tL (getField target 1)
                     (let _ (free target)
-                      (let entry (mlEntryNew np nl tP tL 0 0 0 0 0 0)
+                      (let entry (mlEntryNew np nl tP tL 0 0 0 0 0 mod)
                         (mlAddLocal mod entry ln cl)))))))))))))
 
 
@@ -1071,7 +1074,7 @@
                 (let tP (getField target 0)
                   (let tL (getField target 1)
                     (let _ (free target)
-                      (let entry (mlEntryNew np nl tP tL 0 0 1 0 0 0)
+                      (let entry (mlEntryNew np nl tP tL 0 0 1 0 0 mod)
                         (mlAddLocal mod entry ln cl)))))))))))))
 
 
@@ -1387,13 +1390,36 @@
 (defn mlRewriteTypeExpr ((mod i64) (ctx i64) (node i64) (tenv i64)) i64
   (let tg (sTag node)
     (if (icmpEq tg (tagSIdent))
+        (let _ (if (icmpEq (loadI64 (addrOf mlTrustState)) 0)
+                  (let tp (loadI64 (iadd node 16))
+                    (if (icmpEq (iand (loadI8 tp) 255) 112)
+                        (if (icmpEq (loadI64 (iadd node 24)) 3)
+                            (if (icmpEq (iand (loadI8 (iadd tp 1)) 255) 116)
+                                (if (icmpEq (iand (loadI8 (iadd tp 2)) 255) 114)
+                                    (storeI64 1 (iadd (addrOf mlTrustState) 8))
+                                    0)
+                                0)
+                            0)
+                        0))
+                  0)
         (if (icmpEq (mlIsCoreTypeName (sIdentPtr node) (sIdentLen node)) 1)
             node
             (if (icmpEq (mlListHasPair tenv (sIdentPtr node) (sIdentLen node)) 1)
                 node
-                (mlResolveGlobalKind ctx mod node 0 1)))
+                (mlResolveGlobalKind ctx mod node 0 1))))
         (if (icmpEq tg (tagSList))
             (let n (sListCount node)
+              (let _ (if (icmpGt n 0)
+                          (let head (loadI64 (sListItems node))
+                            (if (iand (icmpEq (loadI32 (isub head 4)) (tagSIdent))
+                                      (icmpEq (loadI64 (iadd head 24)) 7))
+                                (if (icmpEq (loadI8 (loadI64 (iadd head 16))) 116)
+                                    (if (icmpEq (memcmp (loadI64 (iadd head 16)) (addrOf kwTrusted) 7) 0)
+                                        (mlDie (sLine node) (sCol node) (addrOf mlErrTrustedMarker) 0 0)
+                                        0)
+                                    0)
+                                0))
+                          0)
               (let items (sListItems node)
                 (if (icmpEq (mlIsFnTypeList items n) 1)
                     (let acc0 (listNew (iadd n 1))
@@ -1401,7 +1427,7 @@
                         (let acc (mlRewriteTypeList mod ctx items 1 n acc1 tenv)
                           (makeSList (sLine node) (sCol node) acc))))
                     (let acc (mlRewriteTypeList mod ctx items 0 n (listNew 8) tenv)
-                      (makeSList (sLine node) (sCol node) acc)))))
+                      (makeSList (sLine node) (sCol node) acc))))))
             node))))
 
 
@@ -1441,7 +1467,10 @@
       (if (icmpEq (isUnderscore node) 1)
           env
           (mlPushCopy env (mlEnvAddPair reg (sIdentPtr node) (sIdentLen node))))
-      env))
+      (let _ (if (icmpEq (loadI32 (isub node 4)) (tagSList))
+                (mlNestedMarkerCheck node)
+                0)
+        env)))
 
 
 (defn mlCollectBinderEnv ((env i64) (binders i64) (i i64) (n i64) (reg i64)) i64
@@ -1471,8 +1500,9 @@
                           (let env2 (mlEnvAdd env nameE reg)
                             (mlRewriteParamsGo mod ctx params (iadd i 1) n
                                                (listPush acc pair2) env2 tenv reg)))))))))
-            (mlRewriteParamsGo mod ctx params (iadd i 1) n
-                               (listPush acc pair) env tenv reg)))))
+            (let _ (mlNestedMarkerCheck pair)
+              (mlRewriteParamsGo mod ctx params (iadd i 1) n
+                                 (listPush acc pair) env tenv reg))))))
 
 
 ; mlRewriteParams returns a caller-owned raw 2-tuple (params env) cell; each of
@@ -1825,29 +1855,87 @@
                           (if (icmpEq n 0)
                               node
                               (let head (loadI64 (sListItems node))
-                                (if (icmpNe (sTag head) (tagSIdent))
-                                    (mlRewriteGenericList mod ctx node venv tenv reg)
-                                    (if (icmpEq (sidentEqCstr head (addrOf kwIf)) 1)
-                                        (mlRewriteIf mod ctx node venv tenv reg)
-                                        (if (icmpEq (sidentEqCstr head (addrOf kwLet)) 1)
-                                            (mlRewriteLet mod ctx node venv tenv reg)
-                                            (if (icmpEq (sidentEqCstr head (addrOf kwFn)) 1)
-                                                (mlRewriteFn mod ctx node venv tenv reg)
-                                                (if (icmpEq (sidentEqCstr head (addrOf kwFnRec)) 1)
-                                                    (mlRewriteFnRec mod ctx node venv tenv reg)
-                                                    (if (icmpEq (sidentEqCstr head (addrOf kwSwitch)) 1)
-                                                        (mlRewriteSwitch mod ctx node venv tenv reg)
-                                                        (if (icmpEq (sidentEqCstr head (addrOf kwMatch)) 1)
-                                                            (mlRewriteMatch mod ctx node venv tenv reg)
-                                                            (if (icmpEq (sidentEqCstr head (addrOf kwAddrof)) 1)
-                                                                (mlRewriteAddrOf mod ctx node venv tenv reg)
-                                                                (if (icmpEq (sidentEqCstr head (addrOf kwTuple)) 1)
-                                                                    (mlRewriteSimpleForm mod ctx node venv tenv reg)
-                                                                    (if (icmpEq (sidentEqCstr head (addrOf kwGetfield)) 1)
-                                                                        (mlRewriteSimpleForm mod ctx node venv tenv reg)
-                                                                        (mlRewriteGenericList mod ctx node venv tenv reg))))))))))))))
+                                (let ht (sTag head)
+                                  (let hl (if (icmpEq ht (tagSIdent)) (loadI64 (iadd head 24)) 0)
+                                    (let _ (if (iand (icmpEq ht (tagSIdent))
+                                                     (icmpEq hl 7))
+                                                (if (icmpEq (loadI8 (loadI64 (iadd head 16))) 116)
+                                                    (if (icmpEq (memcmp (loadI64 (iadd head 16))
+                                                                        (addrOf kwTrusted) 7) 0)
+                                                        (mlDie (sLine node) (sCol node)
+                                                               (addrOf mlErrTrustedMarker) 0 0)
+                                                        0)
+                                                    0)
+                                                0)
+                                      (let _ (if (iand (icmpEq ht (tagSIdent))
+                                                       (icmpEq (loadI64 (addrOf mlTrustState)) 0))
+                                                  (let hp (loadI64 (iadd head 16))
+                                                    (let c0 (iand (loadI8 hp) 255)
+                                                      (if (icmpEq c0 105)
+                                                          0
+                                                      (if (icmpEq c0 108)
+                                                          (if (iand (ior (icmpEq hl 6) (icmpEq hl 7))
+                                                                    (icmpEq (iand (loadI8 (iadd hp 1)) 255) 111))
+                                                              (storeI64 1 (iadd (addrOf mlTrustState) 8))
+                                                              0)
+                                                          (if (icmpEq c0 115)
+                                                              (if (iand (icmpEq (iand (loadI8 (iadd hp 1)) 255) 116)
+                                                                        (ior (ior (icmpEq hl 7) (icmpEq hl 8))
+                                                                             (ior (icmpEq hl 10) (icmpEq hl 15))))
+                                                                  (storeI64 1 (iadd (addrOf mlTrustState) 8))
+                                                                  0)
+                                                              (if (icmpEq c0 97)
+                                                                  (if (iand (icmpEq hl 6)
+                                                                            (icmpEq (iand (loadI8 (iadd hp 1)) 255) 100))
+                                                                      (storeI64 1 (iadd (addrOf mlTrustState) 8))
+                                                                      0)
+                                                                  (if (icmpEq c0 109)
+                                                                      (if (iand (icmpEq hl 6)
+                                                                                (icmpEq (iand (loadI8 (iadd hp 1)) 255) 97))
+                                                                          (storeI64 1 (iadd (addrOf mlTrustState) 8))
+                                                                          0)
+                                                                      (if (icmpEq c0 102)
+                                                                          (if (iand (icmpEq (iand (loadI8 (iadd hp 1)) 255) 114)
+                                                                                    (icmpEq hl 4))
+                                                                              (storeI64 1 (iadd (addrOf mlTrustState) 8))
+                                                                              (if (iand (icmpEq (iand (loadI8 (iadd hp 1)) 255) 111)
+                                                                                        (ior (icmpEq hl 9) (icmpEq hl 12)))
+                                                                                  (storeI64 1 (iadd (addrOf mlTrustState) 8))
+                                                                                  0))
+                                                                          (if (icmpEq c0 98)
+                                                                              (if (iand (icmpEq hl 10)
+                                                                                        (icmpEq (iand (loadI8 (iadd hp 1)) 255) 121))
+                                                                                  (storeI64 1 (iadd (addrOf mlTrustState) 8))
+                                                                                  0)
+                                                                              (if (icmpEq c0 117)
+                                                                                  (if (iand (icmpEq hl 10)
+                                                                                            (icmpEq (iand (loadI8 (iadd hp 1)) 255) 116))
+                                                                                      (storeI64 1 (iadd (addrOf mlTrustState) 8))
+                                                                                      0)
+                                                                                  0))))))))))
+                                                  0)
+                                        (if (icmpNe ht (tagSIdent))
+                                            (mlRewriteGenericList mod ctx node venv tenv reg)
+                                            (if (icmpEq (sidentEqCstr head (addrOf kwIf)) 1)
+                                                (mlRewriteIf mod ctx node venv tenv reg)
+                                                (if (icmpEq (sidentEqCstr head (addrOf kwLet)) 1)
+                                                    (mlRewriteLet mod ctx node venv tenv reg)
+                                                    (if (icmpEq (sidentEqCstr head (addrOf kwFn)) 1)
+                                                        (mlRewriteFn mod ctx node venv tenv reg)
+                                                        (if (icmpEq (sidentEqCstr head (addrOf kwFnRec)) 1)
+                                                            (mlRewriteFnRec mod ctx node venv tenv reg)
+                                                            (if (icmpEq (sidentEqCstr head (addrOf kwSwitch)) 1)
+                                                                (mlRewriteSwitch mod ctx node venv tenv reg)
+                                                                (if (icmpEq (sidentEqCstr head (addrOf kwMatch)) 1)
+                                                                    (mlRewriteMatch mod ctx node venv tenv reg)
+                                                                    (if (icmpEq (sidentEqCstr head (addrOf kwAddrof)) 1)
+                                                                        (mlRewriteAddrOf mod ctx node venv tenv reg)
+                                                                        (if (icmpEq (sidentEqCstr head (addrOf kwTuple)) 1)
+                                                                            (mlRewriteSimpleForm mod ctx node venv tenv reg)
+                                                                            (if (icmpEq (sidentEqCstr head (addrOf kwGetfield)) 1)
+                                                                                (mlRewriteSimpleForm mod ctx node venv tenv reg)
+                                                                                (mlRewriteGenericList mod ctx node venv tenv reg))))))))))))))))))
                         node)))))))
-
 
 
 ; --- Top-level form rewriting ---
@@ -1916,17 +2004,22 @@
         (if (icmpNe (sTag f) (tagSList))
             (mlDie (sLine f) (sCol f) (addrOf mlErrBadData) 0 0)
             (if (icmpNe (sListCount f) 2)
-                (mlDie (sLine f) (sCol f) (addrOf mlErrBadData) 0 0)
+                (let _ (mlNestedMarkerCheck f)
+                  (mlDie (sLine f) (sCol f) (addrOf mlErrBadData) 0 0))
                 (let fname (loadI64 (sListItems f))
+                  (let _ (if (icmpEq (loadI32 (isub fname 4)) (tagSList))
+                            (mlNestedMarkerCheck fname)
+                            0)
                   (let ftype (mlRewriteTypeExpr mod ctx (loadI64 (iadd (sListItems f) 8)) tenv)
                     (let a2 (listNew 2)
                       (let a3 (listPush a2 fname)
                         (let a4 (listPush a3 ftype)
                           (mlRewriteDataFields mod ctx variant (iadd i 1) n
-                            (listPush acc (makeSList (sLine f) (sCol f) a4)) tenv)))))))))))
+                            (listPush acc (makeSList (sLine f) (sCol f) a4)) tenv))))))))))))
 
 
 (defn mlRewriteVariantForm ((mod i64) (ctx i64) (variant i64) (tenv i64)) i64
+  (let _ (mlNestedMarkerCheck variant)
   (if (icmpNe (sTag variant) (tagSList))
       (mlDie (sLine variant) (sCol variant) (addrOf mlErrBadData) 0 0)
       (if (icmpLt (sListCount variant) 1)
@@ -1939,7 +2032,7 @@
                     (let acc1 (listPush acc0 vn2)
                       (let acc (mlRewriteDataFields mod ctx variant 1 (sListCount variant)
                                    acc1 tenv)
-                        (makeSList (sLine variant) (sCol variant) acc))))))))))
+                        (makeSList (sLine variant) (sCol variant) acc)))))))))))
 
 
 (defn mlRewriteDataVariants ((mod i64) (ctx i64) (form i64) (i i64) (n i64)
@@ -2151,7 +2244,10 @@
                       0
                       (if (icmpEq (isFormNamed form (addrOf kwExtern)) 1)
                           0
-                          form)))))))
+                          (if (icmpEq (mlIsTrustedForm form) 1)
+                              0
+                              (let _ (mlMarkerScanNode form)
+                                form)))))))))
 
 
 (defn mlRewriteModuleForms ((mod i64) (ctx i64) (forms i64) (i i64) (n i64)
@@ -2184,8 +2280,19 @@
       (let mod (listGet order i)
         (let _ (mlDiagSetMod mod)
           (let forms (loadI64 (iadd mod 32))
-            (let out2 (mlRewriteModuleForms mod ctx forms 0 (listLen forms) out reg)
-              (mlRewriteAllModulesGo ctx order (iadd i 1) n out2 reg)))))))
+            (let permit (mlModPermitted mod)
+              (let _ (storeI64 permit (addrOf mlTrustState))
+                (let initDirty (if (iand (icmpEq permit 0)
+                                         (ior (icmpGt (listLen (loadI64 (iadd mod 40))) 0)
+                                              (icmpGt (listLen (loadI64 (iadd mod 80))) 0)))
+                                    1 0)
+                  (let _ (storeI64 initDirty (iadd (addrOf mlTrustState) 8))
+                    (let out2 (mlRewriteModuleForms mod ctx forms 0 (listLen forms) out reg)
+                      (let _ (if (iand (icmpEq permit 0)
+                                       (icmpEq (loadI64 (iadd (addrOf mlTrustState) 8)) 1))
+                                  (mlRawCheckForms mod (mlModKeyP mod) (mlModKeyL mod) forms 0 (listLen forms))
+                                  0)
+                        (mlRewriteAllModulesGo ctx order (iadd i 1) n out2 reg))))))))))))
 
 
 ; --- Root main signature contract (m2) ---
@@ -2459,6 +2566,741 @@
       (mlFreeContextRecord ctx))))
 
 
+
+; --- Trusted-boundary temporary migration allowance (stage a) ---
+; Loader trust state: word 0 = effective permit (1 trusted/allowance),
+; word 8 = dirty flag set when an unpermitted module contains a raw form.
+(bytes mlTrustState "................")
+; Exact module identities and exact root source identities are stored as two
+; length-prefixed tables. Each length byte is (len + 40), shifted past
+; backslash; mlAllowScan compares length first and then exact bytes. No
+; wildcard, prefix, directory-prefix, basename-only, or temp-directory rule.
+(bytes mlAllowMTable "aarbitrary_guard_modbcmp/basecmp/borrowcmp/boundscmp/bytescmp/datacmp/diagcmp/elabcmp/emitcmp/lexercmp/loadercmp/monocmp/namescmp/parsercmp/preludecmp/rccmp/reusecmp/typecheckcmp/typescmp/unrolllibalibbliststd/argsstd/arraystd/bufferstd/bytesstd/comparestd/dirstd/dirrawstd/envstd/errorstd/falliblestd/iostd/mapstd/numstd/optionstd/osstd/pathstd/plat/dirstd/plat/envstd/plat/falliblestd/plat/iostd/plat/statstd/pre/btree_mapstd/resultstd/scanstd/setstd/sortstd/statstd/sysstd/viewtypeszbufmodzmodzq_modzz_shape_mod")
+(bytes mlAllowMLens ");)02210000120123.1512,,,01213/2/14.//2.044935920/00/0-/,.4")
+(bytes mlAllowRTable "arcs/prereqs/lib/std/pre/btree_map.talmaarcs/prereqs/lib/std/pre/btree_set.talmaarcs/prereqs/lib/std/pre/champ_map.talmaarcs/prereqs/lib/std/pre/champ_set.talmabenchmarks/strings/a7/shape_a.talmabenchmarks/strings/a7/shape_b.talmabenchmarks/strings/a7/shape_b_raw.talmabenchmarks/strings/build_fmt/build_fmt.talmabenchmarks/strings/build_fmt/build_fmt_s4.talmabenchmarks/strings/format_ops/format_ops.talmabenchmarks/strings/format_ops_raw.talmabenchmarks/strings/json_escape_ops/json_escape_ops.talmabenchmarks/strings/str_ops/str_ops.talmabenchmarks/strings/utf8_ops/utf8_ops.talmabenchmarks/strings/utf8_ops/utf8_ops_raw.talmabenchmarks/strings/view_ops/view_drop_last.talmabenchmarks/strings/view_ops/view_drop_live.talmabenchmarks/strings/view_ops/view_ops.talmabenchmarks/strings/view_ops/view_ops_raw.talmabenchmarks/strings/wc_bytes/wc.talmabenchmarks/strings/wc_bytes/wc_str.talmabenchmarks/workloads/dir_walk/dir_walk.talmabenchmarks/workloads/dir_walk/safe/dir_walk.talmabenchmarks/workloads/expr_interp/expr_interp.talmabenchmarks/workloads/expr_interp/safe/expr_interp.talmabenchmarks/workloads/json_filter/json_filter.talmabenchmarks/workloads/json_filter/safe/json_filter.talmabenchmarks/workloads/literal_search/literal_search.talmabenchmarks/workloads/literal_search/safe/literal_search.talmabenchmarks/workloads/sort_map/safe/sort_map.talmabenchmarks/workloads/sort_map/sort_map.talmacheck_single_250.talmachecked_compare.talmachecked_copy.talmachecked_scan.talmacurrent/src/compiler.talmaf013_data_no_malloc.talma.fault.talmaf020_literal_temp.talma.fault.talmaf027_errcode_min.talma.fault.talmaf045_tail_builder.talma.fault.talmaf061_raw_ptr_field.talma.fault.talmaf069_i64min.talma.fault.talmaf077_tuple_no_malloc.talma.fault.talmaf078_nested_let_control.talma.fault.talmaf078_stat_binding_drop.talma.fault.talmaf079_buffer_rebuild_control.talma.fault.talmaf079_buffer_rebuild_drop.talma.fault.talmah2wl-guard-source-offbyone.talmak10_dir_walk_probe.talma.fault.talmak11_inline_probe.talma.fault.talmak12_inline_probe.talma.fault.talmak13_byte_mask_probe.talma.fault.talmak14_select_probe.talma.fault.talmak20_growth_ownership.talma.fault.talmak8_compiler_probe.talma.fault.talmak9_compiler_probe.talma.fault.talmalegacy-s3-model-fault.talmalegacy-s3-model.talmalegacy-u12-json.talmalegacy-u13-json-source.talmalegacy-u7-fault.talmalegacy-u7-json.talmalegacy-u7-parse.talmalegacy-u8-fault.talmalegacy-u8-json.talmalegacy-v6-16.talmalegacy-v6-256.talmalegacy-v6-4096.talmalegacy-v6-fault.talmaliteral_search.fault.talmaliteral_search.talmamod_10/main.talmamod_20/main.talmamod_40/main.talmamodule-fault-basic_root.talmamodule-fault-mod_bytes.talmamodule-fault-mod_chain.talmamodule-fault-mod_data.talmamodule-fault-mod_diamond.talmamodule-fault-mod_empty.talmamodule-fault-mod_enc.talmamodule-fault-mod_gen.talmamodule-fault-mod_prio.talmamodule-fault-mod_redata.talmamodule-fault-mod_reexport.talmamodule-fault-mod_shadow.talmamodule-fault-prec_builtin.talmamodule-fault-prec_export.talmamodule-fault-prec_local.talmamodule-fault-prec_single_builtin.talmamodule-fault-prec_single_exit.talmamodule-fault-prec_type.talmamodule-fault-root_export.talmaowned_diag_helper_param.talma.fault.talmar3-node-list-fault.talmas3-model-lone-low.talmas4-w4-bjq.talmas4-w4-json-fault.talmasingle_1000.talmasingle_250.talmasingle_500.talmastdintests/fixtures/borrow-rc/alias_chain.talmatests/fixtures/borrow-rc/alias_control.talmatests/fixtures/borrow-rc/alias_letif_bind.talmatests/fixtures/borrow-rc/alias_letif_call.talmatests/fixtures/borrow-rc/alias_mixed_fresh.talmatests/fixtures/borrow-rc/alias_mixed_handle.talmatests/fixtures/borrow-rc/alias_mixed_letif.talmatests/fixtures/borrow-rc/alias_mixed_switch.talmatests/fixtures/borrow-rc/alias_mixed_switch_fresh.talmatests/fixtures/borrow-rc/alias_shapes.talmatests/fixtures/borrow-rc/alias_switch_bind.talmatests/fixtures/borrow-rc/alias_switch_bind_free.talmatests/fixtures/borrow-rc/alias_switch_call.talmatests/fixtures/borrow-rc/alias_switch_call_free.talmatests/fixtures/borrow-rc/alias_switch_root.talmatests/fixtures/borrow-rc/escape_alias.talmatests/fixtures/borrow-rc/escape_new.talmatests/fixtures/borrow-rc/match_drop_statpath.talmatests/fixtures/borrow-rc/non_escaping.talmatests/fixtures/borrow-rc/positive.talmatests/fixtures/borrow-rc/reuse.talmatests/fixtures/c1/boundary_nested.talmatests/fixtures/c1/option_result_error.talmatests/fixtures/c1/string_payload.talmatests/fixtures/c2/boundary.talmatests/fixtures/c2/loop.talmatests/fixtures/c2/positive.talmatests/fixtures/c2/trap_append_neg.talmatests/fixtures/c2/trap_append_overflow.talmatests/fixtures/c2/trap_append_overflow2.talmatests/fixtures/c2/utf8_invalid.talmatests/fixtures/c2/utf8_noalloc.talmatests/fixtures/c2/utf8_valid_big.talmatests/fixtures/c3/arr_rebuild.talmatests/fixtures/c3/boundary.talmatests/fixtures/c3/loop.talmatests/fixtures/c3/positive.talmatests/fixtures/c4/cmp_null_zero.talmatests/fixtures/c4/compare_positive.talmatests/fixtures/c4/sort_boundary.talmatests/fixtures/c4/sort_empty_one.talmatests/fixtures/c4/sort_empty_one_control.talmatests/fixtures/c4/sort_positive.talmatests/fixtures/c4/trap_cmpbytes_neg_a.talmatests/fixtures/c4/trap_cmpbytes_neg_b.talmatests/fixtures/c4/trap_cmpbytes_null_a.talmatests/fixtures/c4/trap_cmpbytes_null_b.talmatests/fixtures/c5/map_absent_control.talmatests/fixtures/c5/map_absent_remove.talmatests/fixtures/c5/map_alloc_shapes.talmatests/fixtures/c5/map_boundary.talmatests/fixtures/c5/map_positive.talmatests/fixtures/c5/map_string_drop.talmatests/fixtures/c5/use_map.talmatests/fixtures/c6/map_set_coexist.talmatests/fixtures/c6/set_absent_control.talmatests/fixtures/c6/set_absent_remove.talmatests/fixtures/c6/set_alloc_shapes.talmatests/fixtures/c6/set_boundary.talmatests/fixtures/c6/set_duplicate_control.talmatests/fixtures/c6/set_duplicate_insert.talmatests/fixtures/c6/set_option_only.talmatests/fixtures/c6/set_positive.talmatests/fixtures/c6/set_string_drop.talmatests/fixtures/c6/use_set.talmatests/fixtures/c7/fallible_args_bytes.talmatests/fixtures/c7/fallible_dir.talmatests/fixtures/c7/fallible_env.talmatests/fixtures/c7/fallible_io.talmatests/fixtures/c7/fallible_path.talmatests/fixtures/c7/fallible_stat.talmatests/fixtures/c7/use_fallible.talmatests/fixtures/checked-bulk/positive_eq.talmatests/fixtures/checked-bulk/positive_set.talmatests/fixtures/checked-bulk/trap_eq_a_len.talmatests/fixtures/checked-bulk/trap_eq_apos_hi.talmatests/fixtures/checked-bulk/trap_eq_apos_neg.talmatests/fixtures/checked-bulk/trap_eq_apos_overflow.talmatests/fixtures/checked-bulk/trap_eq_b_len.talmatests/fixtures/checked-bulk/trap_eq_bpos_hi.talmatests/fixtures/checked-bulk/trap_eq_bpos_neg.talmatests/fixtures/checked-bulk/trap_eq_n_neg.talmatests/fixtures/checked-bulk/trap_eq_n_overflow.talmatests/fixtures/checked-bulk/trap_eq_zero_len_bpos_hi.talmatests/fixtures/checked-bulk/trap_eq_zero_len_off_hi.talmatests/fixtures/checked-bulk/trap_set_dpos_hi.talmatests/fixtures/checked-bulk/trap_set_dpos_neg.talmatests/fixtures/checked-bulk/trap_set_dpos_overflow.talmatests/fixtures/checked-bulk/trap_set_dst_len.talmatests/fixtures/checked-bulk/trap_set_n_neg.talmatests/fixtures/checked-bulk/trap_set_n_overflow.talmatests/fixtures/checked-bulk/trap_set_overlap.talmatests/fixtures/checked-bulk/trap_set_spos_hi.talmatests/fixtures/checked-bulk/trap_set_spos_neg.talmatests/fixtures/checked-bulk/trap_set_src_len.talmatests/fixtures/checked-bulk/trap_set_zero_len_off_hi.talmatests/fixtures/checked-bulk/trap_set_zero_len_spos_hi.talmatests/fixtures/compiler-lifetime/lex_parse_positive.talmatests/fixtures/current/f013_data_no_malloc.talmatests/fixtures/current/f020_literal_temp.talmatests/fixtures/current/f027_errcode_min.talmatests/fixtures/current/f045_tail_builder.talmatests/fixtures/current/f061_raw_ptr_field.talmatests/fixtures/current/f069_i64min.talmatests/fixtures/current/f077_tuple_no_malloc.talmatests/fixtures/current/f078_nested_let_control.talmatests/fixtures/current/f078_stat_binding_drop.talmatests/fixtures/current/f079_buffer_rebuild_control.talmatests/fixtures/current/f079_buffer_rebuild_drop.talmatests/fixtures/current/k10_dir_walk_probe.talmatests/fixtures/current/k11_inline_probe.talmatests/fixtures/current/k12_inline_probe.talmatests/fixtures/current/k13_byte_mask_probe.talmatests/fixtures/current/k14_select_probe.talmatests/fixtures/current/k20_growth_ownership.talmatests/fixtures/current/k8_compiler_probe.talmatests/fixtures/current/k9_compiler_probe.talmatests/fixtures/current/multi_compile_driver.talmatests/fixtures/current/owned_diag_helper_param.talmatests/fixtures/elab-scope/positive.talmatests/fixtures/emit-lifetime/emit_pair_positive.talmatests/fixtures/emit-lifetime/emit_positive.talmatests/fixtures/emit-structure/positive.talmatests/fixtures/f080/capture_indirect.talmatests/fixtures/f080/control_indirect.talmatests/fixtures/f080/letcall_direct.talmatests/fixtures/h2-append-pack/app_pack.talmatests/fixtures/h2-append-pack/app_pack_bounds.talmatests/fixtures/h2-append-pack/app_pack_short.talmatests/fixtures/h2-digit-fuse/appnum_edges.talmatests/fixtures/h2-digit-fuse/appnum_fallback.talmatests/fixtures/h2-digit-fuse/appnum_trap_guard.talmatests/fixtures/h2-digit-fuse/appnum_trap_null.talmatests/fixtures/h2-digit-onepass/fallback.talmatests/fixtures/h2-digit-onepass/guard_page.talmatests/fixtures/h2-digit-onepass/onepass_edges.talmatests/fixtures/h2-digit-onepass/onepass_positive.talmatests/fixtures/h2-digit-onepass/trap_null.talmatests/fixtures/h2-digit-onepass/trap_page_end.talmatests/fixtures/h2-num-inline/fallback_no_data_ref.talmatests/fixtures/h2-num-inline/fallback_shape.talmatests/fixtures/h2-num-inline/num_accum_positive.talmatests/fixtures/h2-wordlit-length/fallback_nonunique.talmatests/fixtures/h2-wordlit-length/fallback_shape.talmatests/fixtures/h2-wordlit-length/fallback_unguarded.talmatests/fixtures/h2-wordlit-length/guard_page.talmatests/fixtures/h2-wordlit-length/short_canary.talmatests/fixtures/h2-wordlit-length/wordlit_positive.talmatests/fixtures/ir-bounds/arbitrary_guard_mod.talmatests/fixtures/ir-bounds/canary_boundary.talmatests/fixtures/ir-bounds/cost_model.talmatests/fixtures/ir-bounds/cost_rejected_checked.talmatests/fixtures/ir-bounds/facts_shadow.talmatests/fixtures/ir-bounds/hoist_positive.talmatests/fixtures/ir-bounds/hoist_shadow.talmatests/fixtures/ir-bounds/hoist_trap.talmatests/fixtures/ir-bounds/proven_range.talmatests/fixtures/ir-bounds/small_accessor.talmatests/fixtures/ir-bounds/small_accessor_canary.talmatests/fixtures/ir-bounds/small_accessor_store.talmatests/fixtures/ir-bounds/small_accessor_trap.talmatests/fixtures/ir-bounds/store_order.talmatests/fixtures/ir-bounds/trap_oob.talmatests/fixtures/legacy/json_escape.talmatests/fixtures/legacy/string/json_escape_s3.talmatests/fixtures/legacy/string/json_parse_only.talmatests/fixtures/legacy/string/u11_decode_pure.talmatests/fixtures/legacy/string/u11_pure.talmatests/fixtures/legacy/string/u12_iter.talmatests/fixtures/legacy/string/u12_trunc.talmatests/fixtures/legacy/string/u1_valid.talmatests/fixtures/legacy/string/u2_wrappers.talmatests/fixtures/legacy/string/u3_copy_big.talmatests/fixtures/legacy/string/u3_copy_empty.talmatests/fixtures/legacy/string/u3_copy_invalid.talmatests/fixtures/legacy/string/u3_copy_neg.talmatests/fixtures/legacy/string/u3_copy_ok.talmatests/fixtures/legacy/string/u4_decode.talmatests/fixtures/legacy/string/u5_iter.talmatests/fixtures/legacy/string/u6_encode.talmatests/fixtures/legacy/string/u9_s3_only.talmatests/fixtures/legacy/view/view_bounds_ok.talmatests/fixtures/legacy/view/view_byte_empty.talmatests/fixtures/legacy/view/view_bytes.talmatests/fixtures/legacy/view/view_field.talmatests/fixtures/legacy/view/view_field_fault.talmatests/fixtures/legacy/view/view_layout.talmatests/fixtures/legacy/view/view_len_max.talmatests/fixtures/legacy/view/view_len_neg.talmatests/fixtures/legacy/view/view_nested.talmatests/fixtures/legacy/view/view_nested_owner.talmatests/fixtures/legacy/view/view_nocopy.talmatests/fixtures/legacy/view/view_nontrigger.talmatests/fixtures/legacy/view/view_off_gt.talmatests/fixtures/legacy/view/view_off_max.talmatests/fixtures/legacy/view/view_off_min.talmatests/fixtures/legacy/view/view_off_neg.talmatests/fixtures/legacy/view/view_oob_len.talmatests/fixtures/legacy/view/view_oob_len5.talmatests/fixtures/legacy/view/view_oob_neg1.talmatests/fixtures/legacy/view/view_oob_neg100.talmatests/fixtures/legacy/view/view_overlap.talmatests/fixtures/legacy/view/view_owner_live.talmatests/fixtures/legacy/view/view_param.talmatests/fixtures/legacy/view/view_poison_owner.talmatests/fixtures/legacy/view/view_poison_view.talmatests/fixtures/legacy/view/view_result.talmatests/fixtures/legacy/view/view_share_balanced.talmatests/fixtures/legacy/view/view_share_fault.talmatests/fixtures/legacy/view/view_slice_len_max.talmatests/fixtures/legacy/view/view_slice_len_neg.talmatests/fixtures/legacy/view/view_slice_off_gt.talmatests/fixtures/legacy/view/view_slice_off_max.talmatests/fixtures/legacy/view/view_slice_off_neg.talmatests/fixtures/legacy/view/view_slice_sum_gt.talmatests/fixtures/legacy/view/view_sum_gt.talmatests/fixtures/legacy/view/view_transmute.talmatests/fixtures/legacy/view/view_trap_alloc.talmatests/fixtures/legacy/view/view_unroll.talmatests/fixtures/loader-pair/positive.talmatests/fixtures/lookup-index/dup_empty_extern.talmatests/fixtures/lookup-index/dup_extern.talmatests/fixtures/lookup-index/empty_name_extern.talmatests/fixtures/lookup-index/lookup_positive.talmatests/fixtures/m2/args_api.talmatests/fixtures/m2/args_width/main.talmatests/fixtures/m2/err_main_sig/argc_i64.talmatests/fixtures/m2/err_main_sig/arity3.talmatests/fixtures/m2/err_main_sig/swapped.talmatests/fixtures/m2/valid_main_names.talmatests/fixtures/m2/valid_main_twoarg.talmatests/fixtures/m3/bytes_api.talmatests/fixtures/m3/path_api.talmatests/fixtures/m4/io_fdloop.talmatests/fixtures/m4/io_files.talmatests/fixtures/m4/io_perm.talmatests/fixtures/m4/io_streams.talmatests/fixtures/m4/io_write_modes.talmatests/fixtures/m4/sys_constants.talmatests/fixtures/m5/env_api.talmatests/fixtures/m6/stat_api.talmatests/fixtures/m6/stat_into_api.talmatests/fixtures/m6/stat_perm.talmatests/fixtures/m7/dir_api.talmatests/fixtures/m7/dir_err.talmatests/fixtures/m7/dir_fdloop.talmatests/fixtures/m7/dir_perm.talmatests/fixtures/m7/dir_raw_api.talmatests/fixtures/m7/dir_validate.talmatests/fixtures/m8/app/main.talmatests/fixtures/m8/fail_link.talmatests/fixtures/m8/order_app/main.talmatests/fixtures/modules/basic_root.talmatests/fixtures/modules/err_late_arity/main.talmatests/fixtures/modules/err_priv_data/a.talmatests/fixtures/modules/mod_after/r/main.talmatests/fixtures/modules/mod_bytes/main.talmatests/fixtures/modules/mod_chain/main.talmatests/fixtures/modules/mod_data/main.talmatests/fixtures/modules/mod_data/types.talmatests/fixtures/modules/mod_diamond/main.talmatests/fixtures/modules/mod_empty/main.talmatests/fixtures/modules/mod_enc/main.talmatests/fixtures/modules/mod_extconf/a.talmatests/fixtures/modules/mod_extconf/b.talmatests/fixtures/modules/mod_extdedup/a.talmatests/fixtures/modules/mod_extdedup/b.talmatests/fixtures/modules/mod_extprivate/a.talmatests/fixtures/modules/mod_gen/list.talmatests/fixtures/modules/mod_gen/main.talmatests/fixtures/modules/mod_prec_builtin/a.talmatests/fixtures/modules/mod_prec_builtin/main.talmatests/fixtures/modules/mod_prec_exit/a.talmatests/fixtures/modules/mod_prec_export/a.talmatests/fixtures/modules/mod_prec_export/main.talmatests/fixtures/modules/mod_prec_local/main.talmatests/fixtures/modules/mod_prec_type/a.talmatests/fixtures/modules/mod_prec_type/main.talmatests/fixtures/modules/mod_prio/r/main.talmatests/fixtures/modules/mod_redata/a.talmatests/fixtures/modules/mod_redata/main.talmatests/fixtures/modules/mod_reexport/main.talmatests/fixtures/modules/mod_search/r/main.talmatests/fixtures/modules/mod_shadow/main.talmatests/fixtures/modules/prec_single_builtin.talmatests/fixtures/modules/prec_single_exit.talmatests/fixtures/modules/root_export_main.talmatests/fixtures/modules/stdin_repr.talmatests/fixtures/ns-lookup-index/kind_precedence.talmatests/fixtures/ns-lookup-index/liba.talmatests/fixtures/ns-lookup-index/libb.talmatests/fixtures/ns-lookup-index/main.talmatests/fixtures/o1/os_boundary.talmatests/fixtures/o2/env_equiv.talmatests/fixtures/o2/env_matrix.talmatests/fixtures/o2/io_equiv.talmatests/fixtures/o2/io_fdloop.talmatests/fixtures/o2/io_matrix.talmatests/fixtures/o2/io_modes.talmatests/fixtures/o3/dir_equiv.talmatests/fixtures/o3/dir_fdloop.talmatests/fixtures/o3/dir_matrix.talmatests/fixtures/o3/dir_perm.talmatests/fixtures/o3/stat_alloc.talmatests/fixtures/o3/stat_equiv.talmatests/fixtures/o3/stat_matrix.talmatests/fixtures/o3/stat_perm.talmatests/fixtures/o4/fplat_args_bytes.talmatests/fixtures/o4/fplat_dir.talmatests/fixtures/o4/fplat_env.talmatests/fixtures/o4/fplat_equiv_fs.talmatests/fixtures/o4/fplat_equiv_ioenv.talmatests/fixtures/o4/fplat_io.talmatests/fixtures/o4/fplat_path.talmatests/fixtures/o4/fplat_stat.talmatests/fixtures/o4/use_fallible.talmatests/fixtures/o5/platform.talmatests/fixtures/o5/usermod/main.talmatests/fixtures/platform/os_abi_probe_linux-glibc-aarch64.talmatests/fixtures/platform/os_abi_probe_linux-glibc-x86_64.talmatests/fixtures/platform/platform.talmatests/fixtures/platform/tailcall.talmatests/fixtures/r2/cmp_bytes_props.talmatests/fixtures/r2/cmp_bytes_trap_neg_a.talmatests/fixtures/r2/cmp_bytes_trap_neg_b.talmatests/fixtures/r2/cmp_bytes_trap_null_a.talmatests/fixtures/r2/cmp_bytes_trap_null_b.talmatests/fixtures/r2/cmp_i64_props.talmatests/fixtures/r2/cmp_string_props.talmatests/fixtures/r2/malformed_cmp_props.talmatests/fixtures/r2/map_props.talmatests/fixtures/r2/set_props.talmatests/fixtures/r2/sort_props.talmatests/fixtures/r3/owned_alias_move.talmatests/fixtures/r3/owned_map_adt.talmatests/fixtures/r3/owned_map_keys.talmatests/fixtures/r3/owned_map_values.talmatests/fixtures/r3/owned_node_list.talmatests/fixtures/r3/owned_set_string.talmatests/fixtures/r3/owned_wrapper_adt.talmatests/fixtures/r3/raw_array_buffer.talmatests/fixtures/r3/transient_builder_probe.talmatests/fixtures/r4/error_variants.talmatests/fixtures/r4/fallible_args_bytes.talmatests/fixtures/r4/fallible_dir.talmatests/fixtures/r4/fallible_env.talmatests/fixtures/r4/fallible_io.talmatests/fixtures/r4/fallible_path.talmatests/fixtures/r4/fallible_stat.talmatests/fixtures/r4/map_channels.talmatests/fixtures/r4/no_partial_write.talmatests/fixtures/r4/option_result_accessors.talmatests/fixtures/r4/set_channels.talmatests/fixtures/r4/trap_buf_append_neg.talmatests/fixtures/r4/trap_buf_append_overflow.talmatests/fixtures/range-check/equal_bounds.talmatests/fixtures/range-check/fallback_eq.talmatests/fixtures/range-check/fallback_mismatch.talmatests/fixtures/range-check/fallback_negative.talmatests/fixtures/range-check/fallback_nested.talmatests/fixtures/range-check/fallback_nonliteral.talmatests/fixtures/range-check/fallback_predicates.talmatests/fixtures/range-check/fallback_reversed.talmatests/fixtures/range-check/positive.talmatests/fixtures/raw-scratch/ill_formed_utf8.talmatests/fixtures/raw-scratch/missing_default.talmatests/fixtures/raw-scratch/no_leaf.talmatests/fixtures/raw-scratch/positive.talmatests/fixtures/rc-scratch/positive.talmatests/fixtures/s1/copy_big.talmatests/fixtures/s1/copy_empty.talmatests/fixtures/s1/copy_neg.talmatests/fixtures/s1/copy_valid.talmatests/fixtures/s1/drop3.talmatests/fixtures/s1/flat_25.talmatests/fixtures/s1/g9_transmute.talmatests/fixtures/s1/idx_ok.talmatests/fixtures/s1/layout.talmatests/fixtures/s1/lit_bad_80.talmatests/fixtures/s1/lit_bad_overlong.talmatests/fixtures/s1/lit_bad_surrogate.talmatests/fixtures/s1/lit_bad_trunc.talmatests/fixtures/s1/lit_utf8.talmatests/fixtures/s1/oob_len.talmatests/fixtures/s1/oob_len5.talmatests/fixtures/s1/oob_neg1.talmatests/fixtures/s1/oob_neg100.talmatests/fixtures/s1/poison.talmatests/fixtures/s1/share_balanced.talmatests/fixtures/s1/share_fault.talmatests/fixtures/s1/w_field.talmatests/fixtures/s1/w_field_fault.talmatests/fixtures/s1/wc_field.talmatests/fixtures/s4/w1_scalar.talmatests/fixtures/s4/w2_int.talmatests/fixtures/s4/w3_nontrap.talmatests/fixtures/s4/w3_trap_atgtcap.talmatests/fixtures/s4/w3_trap_atneg.talmatests/fixtures/s4/w3_trap_capneg.talmatests/fixtures/s4/w3_trap_intcap.talmatests/fixtures/s4/w3_trap_s_atgtcap.talmatests/fixtures/s4/w3_trap_s_atneg.talmatests/fixtures/s4/w3_trap_s_capneg.talmatests/fixtures/s4/w3_trap_scalarcap.talmatests/fixtures/s4/w4_bjq.talmatests/fixtures/s4/w6_both.talmatests/fixtures/s4/w6_format_only.talmatests/fixtures/s4/w6_int_only.talmatests/fixtures/s4/w8_conv.talmatests/fixtures/s4/w8_format_pure.talmatests/fixtures/tw3/ascii_byte_list.talmatests/fixtures/tw3/high_byte_data.talmatests/fixtures/tw3/tw3_alias_back.talmatests/fixtures/tw3/tw3_empty.talmatests/fixtures/tw3/tw3_external.talmatests/fixtures/tw3/tw3_fixture.talmatests/fixtures/tw3/tw3_shape_branch.talmatests/fixtures/tw3/tw3_shape_call.talmatests/fixtures/tw3/tw3_shape_lambda.talmatests/fixtures/tw3/tw3_shape_lambda_dead.talmatests/fixtures/tw3/tw3_shape_repeat.talmatests/fixtures/tw3/tw3_shape_temp.talmatests/fixtures/tw3/tw3_shape_tuple.talmatests/fixtures/tw3/tw3_strlit.talmatests/fixtures/tw3/tw3_trap_app.talmatests/fixtures/tw3/tw3_trap_expect.talmatests/fixtures/tw3/tw3_unique.talmatests/fixtures/tw3/tw3_writable.talmatests/fixtures/tw3/wildcard_probe.talmatests/fixtures/vector_fill/fallback_noncanonical_shape.talmatests/fixtures/vector_fill/fallback_nonlow_consumer.talmatests/fixtures/vector_fill/vec_c13_k300.talmatests/fixtures/vector_fill/vec_c37_k11.talmatests/fixtures/vector_fill/vec_c5_k7.talmatests/fixtures/views-bulk/bulk_positive.talmatests/fixtures/views-bulk/num_format_positive.talmatests/fixtures/views-bulk/num_parse_positive.talmatests/fixtures/views-bulk/num_parse_trap_positive.talmatests/fixtures/views-bulk/trap_find_byte_gt.talmatests/fixtures/views-bulk/trap_find_byte_gt_zero.talmatests/fixtures/views-bulk/trap_find_byte_neg.talmatests/fixtures/views-bulk/trap_find_n_neg.talmatests/fixtures/views-bulk/trap_find_n_overflow.talmatests/fixtures/views-bulk/trap_find_n_past.talmatests/fixtures/views-bulk/trap_find_off_gt.talmatests/fixtures/views-bulk/trap_find_off_max.talmatests/fixtures/views-bulk/trap_find_off_min.talmatests/fixtures/views-bulk/trap_find_off_neg.talmatests/fixtures/views-bulk/trap_num_format_capacity.talmatests/fixtures/views-bulk/trap_num_format_min_capacity.talmatests/fixtures/views-bulk/trap_num_format_neg_capacity.talmatests/fixtures/views-bulk/trap_num_format_pos_end.talmatests/fixtures/views-bulk/trap_num_format_pos_max.talmatests/fixtures/views-bulk/trap_num_format_pos_min.talmatests/fixtures/views-bulk/trap_num_format_pos_neg.talmatests/fixtures/views-bulk/trap_num_format_pos_past.talmatests/fixtures/views-bulk/trap_num_parse_n_neg.talmatests/fixtures/views-bulk/trap_num_parse_n_overflow.talmatests/fixtures/views-bulk/trap_num_parse_n_past.talmatests/fixtures/views-bulk/trap_num_parse_off_gt.talmatests/fixtures/views-bulk/trap_num_parse_off_min.talmatests/fixtures/views-bulk/trap_num_parse_off_neg.talmatests/fixtures/views-bulk/trap_num_ptrap_empty.talmatests/fixtures/views-bulk/trap_num_ptrap_invalid.talmatests/fixtures/views-bulk/trap_num_ptrap_min_overflow.talmatests/fixtures/views-bulk/trap_num_ptrap_overflow.talmatests/fixtures/views-bulk/trap_num_ptrap_plus.talmatests/fixtures/views-bulk/trap_num_ptrap_range.talmatests/fixtures/views-bulk/trap_num_ptrap_trailing.talmatests/fixtures/views-bulk/trap_view_continuation_start.talmatests/fixtures/views-bulk/trap_view_end_nonboundary.talmatests/fixtures/views-bulk/trap_view_invalid_utf8.talmatests/fixtures/views-bulk/trap_view_len_max.talmatests/fixtures/views-bulk/trap_view_len_neg.talmatests/fixtures/views-bulk/trap_view_len_past.talmatests/fixtures/views-bulk/trap_view_off_gt.talmatests/fixtures/views-bulk/trap_view_off_max.talmatests/fixtures/views-bulk/trap_view_off_min.talmatests/fixtures/views-bulk/trap_view_off_neg.talmatests/fixtures/views-bulk/trap_view_off_nonboundary.talmatests/fixtures/views-bulk/trap_view_overflow_pair.talmatests/fixtures/views-bulk/trap_view_truncated_tail.talmatests/fixtures/views-bulk/view_boundary_noalloc.talmatests/fixtures/views-bulk/view_boundary_positive.talmatests/fixtures/views-bulk/view_nested_deep.talmatests/fixtures/waist-bulk-slice/canary_guard_page.talmatests/fixtures/waist-bulk-slice/checked_compare.talmatests/fixtures/waist-bulk-slice/checked_copy.talmatests/fixtures/waist-bulk-slice/checked_scan.talmatests/fixtures/waist-bulk-slice/trap_compare_len.talmatests/fixtures/waist-bulk-slice/trap_copy_overlap.talmatests/fixtures/waist-bulk-slice/trap_scan_byte.talmatests/fixtures/waist-bulk-specialize/canary_boundary.talmatests/fixtures/waist-bulk-specialize/literal_fold.talmatests/fixtures/waist-bulk-specialize/ownership_copy.talmatests/fixtures/waist-bulk-specialize/positive_copy_compare.talmatests/fixtures/waist-bulk-specialize/shadow_adversarial.talmatests/fixtures/waist-bulk-specialize/trap_guard_page.talmatests/fixtures/waist-bulk-specialize/trap_neg_length.talmatests/fixtures/waist-bulk-specialize/trap_neg_offset.talmatests/fixtures/waist-bulk-specialize/trap_neg_runtime.talmatests/fixtures/waist-bulk-specialize/trap_oob_literal.talmatests/fixtures/waist-bulk-specialize/trap_oob_runtime.talmatests/fixtures/waist-bulk-specialize/trap_overlap.talmatests/fixtures/waist-bulk-specialize/trap_store_before_trap.talmatests/fixtures/waist-bulk-specialize/zbufmod.talmatests/fixtures/waist-bulk-specialize/zmod.talmatests/fixtures/waist-checked-range/iand_no_fire.talmatests/fixtures/waist-checked-range/iand_trap.talmatests/fixtures/waist-checked-range/nested_only.talmatests/fixtures/waist-checked-range/nested_only_trap_negative.talmatests/fixtures/waist-checked-range/nested_only_trap_upper.talmatests/fixtures/waist-checked-range/ordered_ops.talmatests/fixtures/waist-checked-range/store_order.talmatests/fixtures/waist-checked-range/store_positive.talmatests/fixtures/waist-checked-range/trap137.talmatests/fixtures/waist-checked-range/trap_negative.talmatests/fixtures/waist-checked-range/trap_three.talmatests/fixtures/waist-checked-range/trap_upper.talmatests/fixtures/waist-checked-range/zz_shape_mod.talmatests/fixtures/waist-field-hoist/canary_boundary.talmatests/fixtures/waist-field-hoist/changed_handle_rec.talmatests/fixtures/waist-field-hoist/external_shadow_rec.talmatests/fixtures/waist-field-hoist/identity_setter.talmatests/fixtures/waist-field-hoist/narrow_first.talmatests/fixtures/waist-field-hoist/narrow_trap.talmatests/fixtures/waist-field-hoist/shadow_handle.talmatests/fixtures/waist-field-hoist/shadow_setter.talmatests/fixtures/waist-field-hoist/store_before_trap.talmatests/fixtures/waist-field-hoist/trap_oob.talmatests/fixtures/waist-field-hoist/value_position.talmatests/fixtures/waist-field-hoist/zq_mod.talmatrap_copy_overlap.talmatrap_scan_byte.talmau7-json.talmau8-json.talma")
+(bytes mlAllowRLens "PPPPKKOTWVOaPRVXXRVLPTYZ`Z`afYT>=::BMKJKLENQPURHLJJMJNKKC==D=<==<:;<=B<999EDDCFDBBCEGEGFENKDFQ@?7>988-RTWWXYXY`SX^X^XSQZSOLOSNHDHOTULLNKHDHMPMNVMSSTTRQPLLOGORQPLUTOLOGSLLKMMLUVWYZ`WYZW]cbZ[aZX^ZZ[ZcdbXVUVWPY][a^WUUXUYVVY]P^XTRRPT[ZWZ][VX[_W[`Y^b^bY[`ZVQ]SUSQSU][ZROOYZZSSTSVVXZVUTRTUWXSSYTUUTZTXTUUUUVVXUXSZYT]Y[[Z[[ZTWXTQZT[YHOUSTPQIHIHGJNMGHMIGGJHKLHINOXTUSSRSUSQRRSSUQQWZTVYXTWTQTVVTXUUO]QQQKIJHIIHIJJHJJKIPIINQHJJLHLgfNNOTTUUMPSIIJPMNPOPQPWNSLLKMMLPWLSXUTZZX]]ZQXXPQPHJHJEGLFFJPQMHGHHJFNKGMHIFJOMNNQOPQFGNKGNPOOJMLQOQVQOPKMPKMOebUTRU[Z`Y_ZW]XXYYYaee````a]b^^__]_d`[]`eb_YYZXYYYb`a^_X`^ZZ_`]c`bifcccddd`jZW^Z]kh]]`X_[[^_bc_[Z]]aW^U?<55")
+
+(defn mlAllowScan ((p i64) (l i64) (tbl i64) (lens i64) (i i64) (n i64) (off i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (iand (loadI8 (iadd lens i)) 255)
+        (let v (isub c 40)
+          (let el (if (icmpGe v 52) (isub v 1) v)
+            (if (icmpEq el l)
+                (if (icmpEq (memcmp p (iadd tbl off) l) 0)
+                    1
+                    (mlAllowScan p l tbl lens (iadd i 1) n (iadd off el)))
+                (mlAllowScan p l tbl lens (iadd i 1) n (iadd off el))))))))
+
+
+(defn mlAllowModulesHas ((p i64) (l i64)) i64
+  (mlAllowScan p l (addrOf mlAllowMTable) (addrOf mlAllowMLens) 0 59 0))
+
+
+(defn mlAllowRootsHas ((p i64) (l i64)) i64
+  (mlAllowScan p l (addrOf mlAllowRTable) (addrOf mlAllowRLens) 0 638 0))
+
+
+; --- Trusted-boundary marker, trust permit, and raw-form check (Layer 1 stage a) ---
+
+(defn mlNameEq ((p i64) (l i64) (q i64) (ql i64)) i64
+  (if (icmpEq l ql)
+      (if (icmpEq (memcmp p q ql) 0) 1 0)
+      0))
+
+
+(defn mlKeyEq ((p i64) (l i64) (q i64) (ql i64)) i64
+  (if (icmpEq l ql)
+      (if (icmpEq (memcmp p q ql) 0) 1 0)
+      0))
+
+
+(defn mlIsTrustedForm ((form i64)) i64
+  (if (iand (icmpEq (loadI32 (isub form 4)) (tagSList))
+            (icmpGt (loadI64 (iadd form 24)) 0))
+      (let head (loadI64 (loadI64 (iadd form 16)))
+        (if (iand (icmpEq (loadI32 (isub head 4)) (tagSIdent))
+                  (icmpEq (loadI64 (iadd head 24)) 7))
+            (if (icmpEq (loadI8 (loadI64 (iadd head 16))) 116)
+                (if (icmpEq (memcmp (loadI64 (iadd head 16)) (addrOf kwTrusted) 7) 0) 1 0)
+                0)
+            0))
+      0))
+
+
+(defn mlValidateTrustedMarker ((forms i64) (i i64) (n i64) (trust i64)) i64
+  (if (icmpEq i n)
+      trust
+      (let form (listGet forms i)
+        (let isT (if (icmpEq (loadI32 (isub form 4)) (tagSList))
+                   (if (icmpGt (loadI64 (iadd form 24)) 0)
+                       (let head (loadI64 (loadI64 (iadd form 16)))
+                         (if (icmpEq (loadI32 (isub head 4)) (tagSIdent))
+                             (if (icmpEq (loadI64 (iadd head 24)) 7)
+                                 (if (icmpEq (loadI8 (loadI64 (iadd head 16))) 116)
+                                     (if (icmpEq (memcmp (loadI64 (iadd head 16))
+                                                         (addrOf kwTrusted) 7) 0)
+                                         1
+                                         0)
+                                     0)
+                                 0)
+                             0))
+                       0)
+                   0)
+          (if (icmpEq isT 1)
+              (if (iand (icmpEq i 0)
+                        (iand (icmpEq (loadI64 (iadd form 24)) 1)
+                              (icmpEq trust 0)))
+                  (mlValidateTrustedMarker forms (iadd i 1) n 1)
+                  (mlDie (sLine form) (sCol form) (addrOf mlErrTrustedMarker) 0 0))
+              (mlValidateTrustedMarker forms (iadd i 1) n trust))))))
+
+
+(defn mlNestedMarkerCheck ((node i64)) i64
+  (if (icmpEq (mlIsTrustedForm node) 1)
+      (mlDie (sLine node) (sCol node) (addrOf mlErrTrustedMarker) 0 0)
+      0))
+
+
+(defn mlMarkerScanNode ((node i64)) i64
+  (if (icmpEq (sTag node) (tagSList))
+      (let _ (mlNestedMarkerCheck node)
+      (let items (sListItems node)
+        (mlMarkerScanList items 0 (sListCount node))))
+      0))
+
+
+(defn mlMarkerScanList ((items i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let _ (mlMarkerScanNode (loadI64 (iadd items (imul i 8))))
+        (mlMarkerScanList items (iadd i 1) n))))
+
+
+(defn mlMarkerScanNodeList ((forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let _ (mlMarkerScanNode (listGet forms i))
+        (mlMarkerScanNodeList forms (iadd i 1) n))))
+
+
+(defn mlDropFirstFormGo ((forms i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (mlDropFirstFormGo forms (iadd i 1) n (listPush acc (listGet forms i)))))
+
+
+(defn mlDropFirstForm ((forms i64) (n i64)) i64
+  (if (icmpLe n 1)
+      (listNew 4)
+      (mlDropFirstFormGo forms 1 n (listNew (isub n 1)))))
+
+
+(defn mlLastSlashGo ((p i64) (l i64) (i i64) (last i64)) i64
+  (if (icmpEq i l)
+      last
+      (mlLastSlashGo p l (iadd i 1)
+                     (if (icmpEq (loadI8 (iadd p i)) 47) i last))))
+
+
+(defn mlBaseNameP ((p i64) (l i64)) i64
+  (let idx (mlLastSlashGo p l 0 -1)
+    (if (icmpLt idx 0) p (iadd p (iadd idx 1)))))
+
+
+(defn mlBaseNameL ((p i64) (l i64)) i64
+  (let idx (mlLastSlashGo p l 0 -1)
+    (if (icmpLt idx 0) l (isub l (iadd idx 1)))))
+
+
+(defn mlFindBytes ((p i64) (l i64) (q i64) (ql i64) (i i64)) i64
+  (if (icmpGt (iadd i ql) l)
+      -1
+      (if (icmpEq (memcmp (iadd p i) q ql) 0)
+          i
+          (mlFindBytes p l q ql (iadd i 1)))))
+
+
+(defn mlEndsWithBytes ((p i64) (l i64) (q i64) (ql i64)) i64
+  (if (icmpLt l ql)
+      0
+      (if (icmpEq (memcmp (iadd p (isub l ql)) q ql) 0) 1 0)))
+
+
+(defn mlRootRepoIndex ((p i64) (l i64)) i64
+  (let i1 (mlFindBytes p l (addrOf mlPathTests) 15 0)
+    (if (icmpNe i1 -1)
+        i1
+        (let i2 (mlFindBytes p l (addrOf mlPathWorkloads) 21 0)
+          (if (icmpNe i2 -1)
+              i2
+              (let i3 (mlFindBytes p l (addrOf mlPathStrings) 19 0)
+                (if (icmpNe i3 -1)
+                    i3
+                    (mlFindBytes p l (addrOf mlPathArcs) 17 0))))))))
+
+
+(defn mlRootKeyP ((p i64) (l i64)) i64
+  (if (icmpEq (mlEndsWithBytes p l (addrOf mlPathCompilerSrc) 18) 1)
+      (addrOf mlRootCompilerKey)
+      (if (icmpEq (mlEndsWithBytes p l (addrOf mlRootMod10Key) 17) 1)
+          (addrOf mlRootMod10Key)
+          (if (icmpEq (mlEndsWithBytes p l (addrOf mlRootMod20Key) 17) 1)
+              (addrOf mlRootMod20Key)
+              (if (icmpEq (mlEndsWithBytes p l (addrOf mlRootMod40Key) 17) 1)
+                  (addrOf mlRootMod40Key)
+                  (let idx (mlRootRepoIndex p l)
+                    (if (icmpNe idx -1)
+                        (iadd p idx)
+                        (mlBaseNameP p l))))))))
+
+
+(defn mlRootKeyL ((p i64) (l i64)) i64
+  (if (icmpEq (mlEndsWithBytes p l (addrOf mlPathCompilerSrc) 18) 1)
+      26
+      (if (icmpEq (mlEndsWithBytes p l (addrOf mlRootMod10Key) 17) 1)
+          17
+          (if (icmpEq (mlEndsWithBytes p l (addrOf mlRootMod20Key) 17) 1)
+              17
+              (if (icmpEq (mlEndsWithBytes p l (addrOf mlRootMod40Key) 17) 1)
+                  17
+                  (let idx (mlRootRepoIndex p l)
+                    (if (icmpNe idx -1)
+                        (isub l idx)
+                        (mlBaseNameL p l))))))))
+
+
+(defn mlModKeyP ((mod i64)) i64
+  (if (icmpEq (loadI64 (iadd mod 96)) 1)
+      (mlRootKeyP (loadI64 (iadd mod 104)) (loadI64 (iadd mod 112)))
+      (loadI64 mod)))
+
+
+(defn mlModKeyL ((mod i64)) i64
+  (if (icmpEq (loadI64 (iadd mod 96)) 1)
+      (mlRootKeyL (loadI64 (iadd mod 104)) (loadI64 (iadd mod 112)))
+      (loadI64 (iadd mod 8))))
+
+
+(defn mlModPermitted ((mod i64)) i64
+  (if (icmpEq (loadI64 (iadd mod 128)) 1)
+      1
+      (if (icmpEq (loadI64 (iadd mod 96)) 1)
+          (mlAllowRootsHas (mlModKeyP mod) (mlModKeyL mod))
+          (mlAllowModulesHas (mlModKeyP mod) (mlModKeyL mod)))))
+
+
+(defn mlDieTrustedName ((line i64) (col i64) (prefix i64) (np i64) (nl i64)) i64
+  (let b0 (bufPushCstr (bufNew 256) prefix)
+    (let b1 (bufPushBytes b0 np nl)
+      (let b2 (bufPush b1 0)
+        (mlDie line col (bufData b2) 0 0)))))
+
+
+(defn mlTypeListHasPtr ((items i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (mlTypeHasPtr (loadI64 (iadd items (imul i 8)))) 1)
+          1
+          (mlTypeListHasPtr items (iadd i 1) n))))
+
+
+(defn mlTypeHasPtr ((t i64)) i64
+  (let tg (sTag t)
+    (if (icmpEq tg (tagSIdent))
+        (if (iand (icmpEq (sIdentLen t) 3)
+                  (icmpEq (memcmp (sIdentPtr t) (addrOf tyPtrName) 3) 0))
+            1
+            0)
+        (if (icmpEq tg (tagSList))
+            (mlTypeListHasPtr (sListItems t) 0 (sListCount t))
+            0))))
+
+
+(defn mlCheckTypePtr ((t i64) (kp i64) (kl i64)) i64
+  (if (icmpEq (mlTypeHasPtr t) 1)
+      (mlDieTrustedName (sLine t) (sCol t) (addrOf mlErrRawPtrPrefix) kp kl)
+      0))
+
+
+(defn mlCheckParamPairs ((items i64) (i i64) (n i64) (kp i64) (kl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let item (loadI64 (iadd items (imul i 8)))
+        (if (iand (icmpEq (sTag item) (tagSList))
+                  (icmpEq (sListCount item) 2))
+            (let _ (mlCheckTypePtr (loadI64 (iadd (sListItems item) 8)) kp kl)
+              (mlCheckParamPairs items (iadd i 1) n kp kl))
+            (mlCheckParamPairs items (iadd i 1) n kp kl)))))
+
+
+(defn mlCheckParams ((params i64) (kp i64) (kl i64)) i64
+  (if (icmpEq (sTag params) (tagSList))
+      (mlCheckParamPairs (sListItems params) 0 (sListCount params) kp kl)
+      0))
+
+
+(defn mlCheckDataFieldsRaw ((variant i64) (i i64) (n i64) (kp i64) (kl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let f (formItem variant i)
+        (if (iand (icmpEq (sTag f) (tagSList))
+                  (icmpEq (sListCount f) 2))
+            (let _ (mlCheckTypePtr (loadI64 (iadd (sListItems f) 8)) kp kl)
+              (mlCheckDataFieldsRaw variant (iadd i 1) n kp kl))
+            (mlCheckDataFieldsRaw variant (iadd i 1) n kp kl)))))
+
+
+(defn mlCheckDataVariantsRaw ((form i64) (i i64) (n i64) (kp i64) (kl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let v (formItem form i)
+        (if (icmpEq (sTag v) (tagSList))
+            (let _ (mlCheckDataFieldsRaw v 1 (sListCount v) kp kl)
+              (mlCheckDataVariantsRaw form (iadd i 1) n kp kl))
+            (mlCheckDataVariantsRaw form (iadd i 1) n kp kl)))))
+
+
+(defn mlRawHeadKind ((p i64) (l i64)) i64
+  (let b (iand (loadI8 p) 255)
+    (if (icmpEq b 105)
+        (mlRawHeadKindI p l)
+        (if (icmpEq b 108)
+            (mlRawHeadKindL p l)
+            (if (icmpEq b 115)
+                (mlRawHeadKindS p l)
+                (if (icmpEq b 97)
+                    (if (icmpEq l 6)
+                        (if (mlNameEq p l (addrOf kwAddrof) 6) 1 0)
+                        0)
+                    (if (icmpEq b 109)
+                        (if (icmpEq l 6)
+                            (if (mlNameEq p l (addrOf clMallocName) 6) 3 0)
+                            (if (icmpEq l 5)
+                                (if (mlNameEq p l (addrOf kwMatch) 5) 9 0)
+                                0))
+                        (if (icmpEq b 102)
+                            (mlRawHeadKindF p l)
+                            (if (icmpEq b 98)
+                                (if (icmpEq l 10)
+                                    (if (mlNameEq p l (addrOf biBytesValid) 10) 4 0)
+                                    0)
+                                (if (icmpEq b 117)
+                                    (if (icmpEq l 10)
+                                        (if (mlNameEq p l (addrOf biUtf8Encode) 10) 4 0)
+                                        0)
+                                    (if (icmpEq b 116)
+                                        (if (icmpEq l 5)
+                                            (if (mlNameEq p l (addrOf kwTuple) 5) 10 0)
+                                            0)
+                                        (if (icmpEq b 103)
+                                            (if (icmpEq l 8)
+                                                (if (mlNameEq p l (addrOf kwGetfield) 8) 11 0)
+                                                0)
+                                            0))))))))))))
+
+
+(defn mlRawHeadKindI ((p i64) (l i64)) i64
+  (if (icmpEq l 2)
+      (if (mlNameEq p l (addrOf kwIf) 2) 7 0)
+      (if (icmpEq l 3)
+          (if (mlNameEq p l (addrOf biIor) 3) 5 0)
+          (if (icmpEq l 4)
+              (if (mlRawArith4 p l) 5 0)
+              (if (icmpEq l 5)
+                  (if (mlNameEq p l (addrOf biIushr) 5) 5 0)
+                  0)))))
+
+
+(defn mlRawArith4 ((p i64) (l i64)) i64
+  (if (mlNameEq p l (addrOf biIadd) 4)
+      1
+      (if (mlNameEq p l (addrOf biIsub) 4)
+          1
+          (if (mlNameEq p l (addrOf biImul) 4)
+              1
+              (if (mlNameEq p l (addrOf biIdiv) 4)
+                  1
+                  (if (mlNameEq p l (addrOf biIrem) 4)
+                      1
+                      (if (mlNameEq p l (addrOf biIneg) 4)
+                          1
+                          (if (mlNameEq p l (addrOf biIand) 4)
+                              1
+                              (if (mlNameEq p l (addrOf biIxor) 4)
+                                  1
+                                  (if (mlNameEq p l (addrOf biIshl) 4)
+                                      1
+                                      (if (mlNameEq p l (addrOf biIshr) 4) 1 0)))))))))))
+
+
+(defn mlRawHeadKindL ((p i64) (l i64)) i64
+  (if (icmpEq l 3)
+      (if (mlNameEq p l (addrOf kwLet) 3) 6 0)
+      (if (icmpEq l 6)
+          (if (mlNameEq p l (addrOf biLoadI8) 6) 2 0)
+          (if (icmpEq l 7)
+              (if (mlRawLoadWide p l) 2 0)
+              0))))
+
+
+(defn mlRawLoadWide ((p i64) (l i64)) i64
+  (if (mlNameEq p l (addrOf biLoadI32) 7)
+      1
+      (if (mlNameEq p l (addrOf biLoadI64) 7)
+          1
+          (if (mlNameEq p l (addrOf biLoadPtr) 7) 1 0))))
+
+
+(defn mlRawHeadKindS ((p i64) (l i64)) i64
+  (if (icmpEq l 6)
+      (if (mlNameEq p l (addrOf kwSwitch) 6) 8 0)
+      (if (icmpEq l 7)
+          (if (mlNameEq p l (addrOf biStoreI8) 7) 2 0)
+          (if (icmpEq l 8)
+              (if (mlRawStoreWide p l) 2 0)
+              (if (icmpEq l 10)
+                  (if (mlNameEq p l (addrOf biStringCopy) 10) 4 0)
+                  (if (icmpEq l 15)
+                      (if (mlNameEq p l (addrOf biStringCopyValid) 15) 4 0)
+                      0))))))
+
+
+(defn mlRawStoreWide ((p i64) (l i64)) i64
+  (if (mlNameEq p l (addrOf biStoreI32) 8)
+      1
+      (if (mlNameEq p l (addrOf biStoreI64) 8)
+          1
+          (if (mlNameEq p l (addrOf biStorePtr) 8) 1 0))))
+
+
+(defn mlRawHeadKindF ((p i64) (l i64)) i64
+  (if (icmpEq l 4)
+      (if (mlNameEq p l (addrOf mlPreFree) 4) 3 0)
+      (if (icmpEq l 2)
+          (if (mlNameEq p l (addrOf kwFn) 2) 12 0)
+          (if (icmpEq l 9)
+              (if (mlNameEq p l (addrOf biFormatInt) 9) 4 0)
+              (if (icmpEq l 12)
+                  (if (mlNameEq p l (addrOf biFormatScalar) 12) 4 0)
+                  (if (icmpEq l 6)
+                      (if (mlNameEq p l (addrOf kwFnRec) 6) 13 0)
+                      0))))))
+
+
+(defn mlPtrEnvHas ((env i64) (p i64) (l i64)) i64
+  (if (icmpEq env 0)
+      0
+      (if (sliceEq p l (getField env 1) (getField env 2))
+          1
+          (mlPtrEnvHas (getField env 0) p l))))
+
+
+(defn mlPtrEnvAdd ((env i64) (p i64) (l i64)) i64
+  (tuple env p l))
+
+
+(defn mlRawWalkTail ((mod i64) (kp i64) (kl i64) (items i64) (i i64) (n i64) (env i64)) i64
+  (if (icmpEq i n)
+      0
+      (let _ (mlRawWalkExpr mod kp kl (loadI64 (iadd items (imul i 8))) env)
+        (mlRawWalkTail mod kp kl items (iadd i 1) n env))))
+
+
+(defn mlRawWalkArgPtrs ((mod i64) (kp i64) (kl i64) (items i64) (i i64) (n i64) (env i64) (hp i64) (hl i64) (node i64)) i64
+  (if (icmpEq i n)
+      0
+      (let f (mlRawWalkExpr mod kp kl (loadI64 (iadd items (imul i 8))) env)
+        (if (icmpEq f 1)
+            (mlDie (sLine node) (sCol node) (addrOf mlErrPointerArith) hp hl)
+            (mlRawWalkArgPtrs mod kp kl items (iadd i 1) n env hp hl node)))))
+
+
+(defn mlRawWalkLet ((mod i64) (kp i64) (kl i64) (node i64) (env i64)) i64
+  (if (icmpNe (sListCount node) 4)
+      (mlRawWalkTail mod kp kl (sListItems node) 1 (sListCount node) env)
+      (let binder (formItem node 1)
+        (let vp (mlRawWalkExpr mod kp kl (formItem node 2) env)
+          (let env2 (if (iand (icmpEq vp 1) (icmpEq (sTag binder) (tagSIdent)))
+                        (mlPtrEnvAdd env (sIdentPtr binder) (sIdentLen binder))
+                        env)
+            (mlRawWalkExpr mod kp kl (formItem node 3) env2))))))
+
+
+(defn mlRawWalkIf ((mod i64) (kp i64) (kl i64) (node i64) (env i64)) i64
+  (if (icmpEq (sListCount node) 4)
+      (let _ (mlRawWalkExpr mod kp kl (formItem node 1) env)
+        (let t (mlRawWalkExpr mod kp kl (formItem node 2) env)
+          (let e (mlRawWalkExpr mod kp kl (formItem node 3) env)
+            (if (ior (icmpEq t 1) (icmpEq e 1)) 1 0))))
+      (mlRawWalkTail mod kp kl (sListItems node) 1 (sListCount node) env)))
+
+
+(defn mlRawWalkCases ((mod i64) (kp i64) (kl i64) (cases i64) (i i64) (n i64) (env i64) (seen i64)) i64
+  (if (icmpEq i n)
+      seen
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (iand (icmpEq (sTag c) (tagSList)) (icmpEq (sListCount c) 2))
+            (let f (mlRawWalkExpr mod kp kl (formItem c 1) env)
+              (mlRawWalkCases mod kp kl cases (iadd i 1) n env
+                              (if (ior (icmpEq seen 1) (icmpEq f 1)) 1 0)))
+            (mlRawWalkCases mod kp kl cases (iadd i 1) n env seen)))))
+
+
+(defn mlRawWalkSwitch ((mod i64) (kp i64) (kl i64) (node i64) (env i64)) i64
+  (if (icmpEq (sListCount node) 4)
+      (let _ (mlRawWalkExpr mod kp kl (formItem node 1) env)
+        (let casesE (formItem node 2)
+          (let seen (if (icmpEq (sTag casesE) (tagSList))
+                        (mlRawWalkCases mod kp kl (sListItems casesE) 0 (sListCount casesE) env 0)
+                        0)
+            (let d (mlRawWalkExpr mod kp kl (formItem node 3) env)
+              (if (ior (icmpEq seen 1) (icmpEq d 1)) 1 0)))))
+      (mlRawWalkTail mod kp kl (sListItems node) 1 (sListCount node) env)))
+
+
+(defn mlRawWalkArms ((mod i64) (kp i64) (kl i64) (node i64) (i i64) (n i64) (env i64) (seen i64)) i64
+  (if (icmpEq i n)
+      seen
+      (let arm (formItem node i)
+        (if (iand (icmpEq (sTag arm) (tagSList)) (icmpEq (sListCount arm) 2))
+            (let f (mlRawWalkExpr mod kp kl (formItem arm 1) env)
+              (mlRawWalkArms mod kp kl node (iadd i 1) n env
+                             (if (ior (icmpEq seen 1) (icmpEq f 1)) 1 0)))
+            (mlRawWalkArms mod kp kl node (iadd i 1) n env seen)))))
+
+
+(defn mlRawWalkMatch ((mod i64) (kp i64) (kl i64) (node i64) (env i64)) i64
+  (if (icmpGe (sListCount node) 3)
+      (let _ (mlRawWalkExpr mod kp kl (formItem node 1) env)
+        (mlRawWalkArms mod kp kl node 2 (sListCount node) env 0))
+      (mlRawWalkTail mod kp kl (sListItems node) 1 (sListCount node) env)))
+
+
+(defn mlRawWalkFn ((mod i64) (kp i64) (kl i64) (node i64) (env i64) (isRec i64)) i64
+  (let need (if (icmpEq isRec 1) 5 4)
+    (if (icmpNe (sListCount node) need)
+        (mlRawWalkTail mod kp kl (sListItems node) 1 (sListCount node) env)
+        (let pIdx (if (icmpEq isRec 1) 2 1)
+          (let rIdx (iadd pIdx 1)
+            (let bIdx (iadd pIdx 2)
+              (let _ (mlCheckParams (formItem node pIdx) kp kl)
+                (let _ (mlCheckTypePtr (formItem node rIdx) kp kl)
+                  (let _ (mlRawWalkExpr mod kp kl (formItem node bIdx) env)
+                    0)))))))))
+
+
+(defn mlExternNameHasGo ((names i64) (p i64) (l i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet names i)
+        (if (sliceEq p l (getField e 0) (getField e 1))
+            1
+            (mlExternNameHasGo names p l (iadd i 1) n)))))
+
+
+(defn mlExternNameHas ((mod i64) (p i64) (l i64)) i64
+  (let names (loadI64 (iadd mod 80))
+    (if (icmpEq (listLen names) 0)
+        0
+        (mlExternNameHasGo names p l 0 (listLen names)))))
+
+
+(defn mlDefnReturnPtrGo ((forms i64) (i i64) (n i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let f (listGet forms i)
+        (if (iand (icmpEq (isFormNamed f (addrOf kwDefn)) 1)
+                  (icmpGe (sListCount f) 5))
+            (let nameE (formItem f 1)
+              (if (icmpEq (sTag nameE) (tagSIdent))
+                  (if (sliceEq np nl (sIdentPtr nameE) (sIdentLen nameE))
+                      (if (icmpEq (mlTypeHasPtr (formItem f 3)) 1) 1 0)
+                      (mlDefnReturnPtrGo forms (iadd i 1) n np nl))
+                  (mlDefnReturnPtrGo forms (iadd i 1) n np nl)))
+            (mlDefnReturnPtrGo forms (iadd i 1) n np nl)))))
+
+
+(defn mlDefnReturnPtr ((modDef i64) (np i64) (nl i64)) i64
+  (let forms (loadI64 (iadd modDef 32))
+    (mlDefnReturnPtrGo forms 0 (listLen forms) np nl)))
+
+
+(defn mlAccessorFieldMatchGo ((variant i64) (i i64) (n i64) (vp i64) (vl i64) (op i64) (ol i64)) i64
+  (if (icmpEq i n)
+      0
+      (let f (formItem variant i)
+        (if (iand (icmpEq (sTag f) (tagSList)) (icmpEq (sListCount f) 2))
+            (let fname (formItem f 0)
+              (if (icmpEq (sTag fname) (tagSIdent))
+                  (let an (synthAccessorName vp vl (sIdentPtr fname) (sIdentLen fname))
+                    (let ap (getField an 0)
+                      (let al (getField an 1)
+                        (let _ (free an)
+                          (if (sliceEq op ol ap al)
+                              (if (icmpEq (mlTypeHasPtr (loadI64 (iadd (sListItems f) 8))) 1)
+                                  2
+                                  (mlAccessorFieldMatchGo variant (iadd i 1) n vp vl op ol))
+                              (mlAccessorFieldMatchGo variant (iadd i 1) n vp vl op ol))))))
+                  (mlAccessorFieldMatchGo variant (iadd i 1) n vp vl op ol)))
+            (mlAccessorFieldMatchGo variant (iadd i 1) n vp vl op ol)))))
+
+
+(defn mlAccessorMatchVariants ((form i64) (i i64) (n i64) (op i64) (ol i64)) i64
+  (if (icmpEq i n)
+      0
+      (let v (formItem form i)
+        (if (iand (icmpEq (sTag v) (tagSList)) (icmpGt (sListCount v) 0))
+            (let vn (formItem v 0)
+              (if (icmpEq (sTag vn) (tagSIdent))
+                  (let r (mlAccessorFieldMatchGo v 1 (sListCount v) (sIdentPtr vn) (sIdentLen vn) op ol)
+                    (if (icmpEq r 2) 1 (mlAccessorMatchVariants form (iadd i 1) n op ol)))
+                  (mlAccessorMatchVariants form (iadd i 1) n op ol)))
+            (mlAccessorMatchVariants form (iadd i 1) n op ol)))))
+
+
+(defn mlAccessorReturnPtrGo ((forms i64) (i i64) (n i64) (op i64) (ol i64)) i64
+  (if (icmpEq i n)
+      0
+      (let f (listGet forms i)
+        (if (iand (icmpEq (isFormNamed f (addrOf kwData)) 1)
+                  (icmpGe (sListCount f) 3))
+            (if (icmpEq (mlAccessorMatchVariants f 2 (sListCount f) op ol) 1)
+                1
+                (mlAccessorReturnPtrGo forms (iadd i 1) n op ol))
+            (mlAccessorReturnPtrGo forms (iadd i 1) n op ol)))))
+
+
+(defn mlAccessorReturnPtr ((modDef i64) (op i64) (ol i64)) i64
+  (let forms (loadI64 (iadd modDef 32))
+    (mlAccessorReturnPtrGo forms 0 (listLen forms) op ol)))
+
+
+(defn mlCallReturnPtr ((mod i64) (hp i64) (hl i64)) i64
+  (if (icmpEq mod 0)
+      0
+      (if (icmpEq (listLen (loadI64 (iadd mod 40))) 0)
+          0
+          (let e (mlNsFindValue mod hp hl)
+            (if (icmpEq e 0)
+                0
+                (let kind (loadI64 (iadd e 48))
+                  (let dm (loadI64 (iadd e 72))
+                    (if (icmpEq dm mod)
+                        0
+                        (if (icmpEq kind 0)
+                            (mlDefnReturnPtr dm (loadI64 e) (loadI64 (iadd e 8)))
+                            (if (icmpEq kind 6)
+                                (mlAccessorReturnPtr dm (loadI64 e) (loadI64 (iadd e 8)))
+                                0))))))))))
+
+
+(defn mlRawWalkCall ((mod i64) (kp i64) (kl i64) (node i64) (hp i64) (hl i64) (env i64)) i64
+  (let _ (if (iand (icmpNe mod 0)
+                   (iand (icmpEq (mlNsFindValue mod hp hl) 0)
+                         (icmpEq (mlExternNameHas mod hp hl) 1)))
+              (mlDie (sLine node) (sCol node) (addrOf mlErrExternCall) hp hl)
+              0)
+    (let _ (mlRawWalkTail mod kp kl (sListItems node) 1 (sListCount node) env)
+      (mlCallReturnPtr mod hp hl))))
+
+
+(defn mlRawWalkList ((mod i64) (kp i64) (kl i64) (node i64) (env i64)) i64
+  (let n (sListCount node)
+    (if (icmpEq n 0)
+        0
+        (let head (loadI64 (sListItems node))
+          (if (icmpNe (sTag head) (tagSIdent))
+              (let _ (mlRawWalkExpr mod kp kl head env)
+                (mlRawWalkTail mod kp kl (sListItems node) 1 n env))
+              (let hp (sIdentPtr head)
+                (let hl (sIdentLen head)
+                  (let kind (mlRawHeadKind hp hl)
+                    (if (icmpEq kind 1)
+                        (mlDie (sLine node) (sCol node) (addrOf mlErrAddrOfTrusted) 0 0)
+                        (if (icmpEq kind 2)
+                            (mlDie (sLine node) (sCol node) (addrOf mlErrRawMem) hp hl)
+                            (if (icmpEq kind 3)
+                                (mlDie (sLine node) (sCol node) (addrOf mlErrAllocatorCall) hp hl)
+                                (if (icmpEq kind 4)
+                                    (mlDie (sLine node) (sCol node) (addrOf mlErrRawBuiltin) hp hl)
+                                    (if (icmpEq kind 5)
+                                        (mlRawWalkArgPtrs mod kp kl (sListItems node) 1 n env hp hl node)
+                                        (if (icmpEq kind 6)
+                                            (mlRawWalkLet mod kp kl node env)
+                                            (if (icmpEq kind 7)
+                                                (mlRawWalkIf mod kp kl node env)
+                                                (if (icmpEq kind 8)
+                                                    (mlRawWalkSwitch mod kp kl node env)
+                                                    (if (icmpEq kind 9)
+                                                        (mlRawWalkMatch mod kp kl node env)
+                                                        (if (icmpEq kind 10)
+                                                            (mlRawWalkTail mod kp kl (sListItems node) 1 n env)
+                                                            (if (icmpEq kind 11)
+                                                                (mlRawWalkTail mod kp kl (sListItems node) 1 n env)
+                                                                (if (icmpEq kind 12)
+                                                                    (mlRawWalkFn mod kp kl node env 0)
+                                                                    (if (icmpEq kind 13)
+                                                                        (mlRawWalkFn mod kp kl node env 1)
+                                                                        (mlRawWalkCall mod kp kl node hp hl env))))))))))))))))))))))
+
+
+(defn mlRawWalkExpr ((mod i64) (kp i64) (kl i64) (node i64) (env i64)) i64
+  (let tg (sTag node)
+    (if (icmpEq tg (tagSInt))
+        0
+        (if (icmpEq tg (tagSString))
+            0
+            (if (icmpEq tg (tagSByteList))
+                0
+                (if (icmpEq tg (tagSIdent))
+                    (mlPtrEnvHas env (sIdentPtr node) (sIdentLen node))
+                    (if (icmpEq tg (tagSList))
+                        (mlRawWalkList mod kp kl node env)
+                        0)))))))
+
+
+(defn mlRawCheckTopForm ((mod i64) (kp i64) (kl i64) (form i64)) i64
+  (if (icmpEq (isFormNamed form (addrOf kwExtern)) 1)
+      (if (iand (icmpEq (sListCount form) 4)
+                (icmpEq (sTag (formItem form 1)) (tagSString)))
+          (let ne (formItem form 1)
+            (mlDie (sLine form) (sCol form) (addrOf mlErrExternDecl)
+                   (sStringPtr ne) (sStringLen ne)))
+          0)
+      (if (icmpEq (isFormNamed form (addrOf kwDefn)) 1)
+          (if (icmpEq (sListCount form) 5)
+              (let _ (mlCheckParams (formItem form 2) kp kl)
+                (let _ (mlCheckTypePtr (formItem form 3) kp kl)
+                  (let _ (mlRawWalkExpr mod kp kl (formItem form 4) 0)
+                    0)))
+              0)
+          (if (icmpEq (isFormNamed form (addrOf kwData)) 1)
+              (if (icmpGe (sListCount form) 3)
+                  (mlCheckDataVariantsRaw form 2 (sListCount form) kp kl)
+                  0)
+              0))))
+
+
+(defn mlRawCheckForms ((mod i64) (kp i64) (kl i64) (forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let _ (mlRawCheckTopForm mod kp kl (listGet forms i))
+        (mlRawCheckForms mod kp kl forms (iadd i 1) n))))
+
+
+(defn mlTrustCheckModule ((mod i64) (forms i64)) i64
+  (if (icmpEq (mlModPermitted mod) 1)
+      0
+      (mlRawCheckForms mod (mlModKeyP mod) (mlModKeyL mod) forms 0 (listLen forms))))
+
+
+(defn mlCheckStdinRaw ((forms i64)) i64
+  (if (icmpEq (mlAllowRootsHas (addrOf mlRootStdinKey) 5) 1)
+      0
+      (mlRawCheckForms 0 (addrOf mlRootStdinKey) 5 forms 0 (listLen forms))))
+
+
 ; --- Entry point for the loader pass ---
 
 (defn mlLoadProgram ((argc i32) (argv ptr)) i64
@@ -2473,15 +3315,21 @@
               (let src (getField pair 1)
                 (let _ (free pair)
                   (let _ (storeI64 (listPush (loadI64 (iadd ctx 96)) src) (iadd ctx 96))
-                    (let forms (parseUnit (tokenize src len))
-                      (let _ (mlCheckStdinUse forms 0 (listLen forms))
-                        (let _ (mlValidateRootMain forms 0 (listLen forms))
-                          (let srcs (loadI64 (iadd ctx 96))
-                            ; The stdin branch creates a context record and no
-                            ; module or entry records; free the context record
-                            ; once after the srcs capture and before returning.
-                            (let _ (mlFreeContextRecord ctx)
-                              (tuple forms 0 0 srcs)))))))))))
+                    (let forms0 (parseUnit (tokenize src len))
+                      (let trust (mlValidateTrustedMarker forms0 0 (listLen forms0) 0)
+                        (let forms (if (icmpEq trust 1)
+                                       (mlDropFirstForm forms0 (listLen forms0))
+                                       forms0)
+                          (let _ (mlMarkerScanNodeList forms 0 (listLen forms))
+                          (let _ (mlCheckStdinRaw forms)
+                            (let _ (mlCheckStdinUse forms 0 (listLen forms))
+                              (let _ (mlValidateRootMain forms 0 (listLen forms))
+                                (let srcs (loadI64 (iadd ctx 96))
+                                  ; The stdin branch creates a context record and no
+                                  ; module or entry records; free the context record
+                                  ; once after the srcs capture and before returning.
+                                  (let _ (mlFreeContextRecord ctx)
+                                    (tuple forms 0 0 srcs)))))))))))))))
           (let rootIdP (loadI64 (iadd ctx 40))
             (let rootIdL (loadI64 (iadd ctx 48))
               (let _ (mlLoadModule ctx rootIdP rootIdL

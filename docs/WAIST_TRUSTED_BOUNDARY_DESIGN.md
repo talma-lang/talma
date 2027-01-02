@@ -15,7 +15,7 @@ workload, tier row, or tier tag, and it authorizes no implementation.
 | design input | `/home/hakim/Projects/talma-trusted-boundary-effect-design-2027-01-01.md`, pinned at `e51451d` |
 | ownership record | `docs/OWNERSHIP_ROOT_DROP.md` |
 | tracked status | F049 `carried`; F070 `carried`; T-C3 `not met`; F083/F090/F094/F095 open; F096 resolved; F082 deferred; F084 recorded |
-| implementation status | none authorized; trusted-boundary, waist, and `waist-general-inline` implementation tiers wait on the explicit human bootstrap/self-hosting decision |
+| implementation status | Layer 1 stage a landed on parent `stage3c-stop-record` in tier `trusted-boundary-stage-a` (marker parsing, module trust recording, temporary source-level allowance, stage-a raw-form checks and arms; no existing module marked trusted); stages b through d, the public-signature rule, checked-API migration, and the default enforcement flip are not implemented; design decisions unchanged |
 
 Claim labels used in this record follow `docs/OWNERSHIP_ROOT_DROP.md`.
 Source-read claims cite `file:line` at baseline `ec54c57c` and come from reading

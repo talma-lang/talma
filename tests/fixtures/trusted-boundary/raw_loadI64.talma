@@ -1,0 +1,1 @@
+(defn main () i32 (let _ (loadI64 0) 0))

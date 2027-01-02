@@ -1,0 +1,2 @@
+(bytes m "ok")
+(defn main () i32 (let p (addrOf m) 0))

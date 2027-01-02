@@ -1,0 +1,4 @@
+(use "trusted_ret_ptr")
+(defn main () i32
+  (let p (getPtr)
+    (let _ (iadd p 8) 0)))
