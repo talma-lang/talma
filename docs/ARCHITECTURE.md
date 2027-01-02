@@ -261,11 +261,21 @@ protocol and seven-row engine gate with the new seed. Each stage requires the
 explicit human bootstrap decision.
 
 The design record also fixes the Layer 2 effect atoms (`raw`/`ffi`, `io`,
-`alloc`, `block`, `pure`, `trap`, `read`, `write`), capability witnesses, a
-canonical closed row algebra, module summaries and core-IR effect labels, the
-two open forks for higher-order effect polymorphism and handlers/user-defined
-effects, and the Layer 3 audio RT entry bound of no `alloc`, no `io`, no
-`block`, no `raw`, with traps as noreturn exits at exit 136/137.
+`alloc`, `block`, `pure`, `trap`, `read`, `write`), static capability
+witnesses stored in module summaries and the canonical `TypeTable` (no runtime
+token), a canonical closed row algebra, module summaries and core-IR effect
+labels, the two open forks for higher-order effect polymorphism and
+handlers/user-defined effects, and the Layer 3 audio RT entry bound of no
+`alloc`, no `io`, no `block`, no `raw`, with traps as noreturn exits at exit
+136/137.
+
+Capability witnesses gate module implementation operations. An unmarked module
+has no source-operation witness but may call pointer-free trusted wrappers;
+their effect summaries propagate into the caller row and are checked at the
+entry bound. The ordinary `main` entry bound is
+`{pure, trap, read, write, alloc, io, raw}` excluding `block`, with a scoped
+entry-boundary `raw` witness only for `argIntoBuffer`'s fixed `argv` argument;
+no general `raw` or source-operation witness is granted to an unmarked module.
 
 The waist typed IR contract in the design record fixes explicit scalar widths;
 checked-versus-raw memory operations with widths; calls and tail calls with

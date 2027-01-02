@@ -110,9 +110,11 @@ Direct raw field constructors appear in all five safe workloads:
 
 ### 1.4 Safe workload raw dependencies
 
-All five safe workload files declare `(bytes ...)` literal or scratch buffers
-and call `(addrOf ...)` on `argbuf`, `outbuf`, `pat`, `needleBytes`, and
-`fragAll`. Source-read examples are below.
+All five safe workload files declare `(bytes ...)` literal or scratch buffers.
+Across the five workloads, `(addrOf ...)` is called on `argbuf`, `outbuf`,
+`pat`, `needleBytes`, and `fragAll`; `pat` and `needleBytes` appear in
+`literal_search` only and `fragAll` in `json_filter` only. Source-read examples
+are below.
 
 | workload | bytes and local raw helpers | `addrOf` and entry facts |
 |---|---|---|
@@ -260,7 +262,9 @@ type is that entry `argv ptr`. All other public exports stay pointer-free.
 
 This is the single named exception; it exists because the process entry
 receives `argv` from the OS with no runtime layer, and replacing the entry
-type would need a language or runtime change outside the trusted base.
+type would need a language or runtime change outside the trusted base. The
+ordinary `main` entry bound and scoped `argv` witness are fixed in section 4.2;
+no unmarked module gains a general `raw` witness.
 
 `argInto` at `stdlib/lib/std/args.talma:17` becomes trusted-only. Its checked
 replacement `argIntoBuffer` takes `(argc i64) (argv ptr) (index i64) (b Buffer) (cap i64)`
@@ -290,6 +294,15 @@ fallible replacements accept and return `Buffer`, `String`, `StringView`,
 `Array`, and `Result`/`Option` over those types, with no `ptr` payload. The
 same rule covers raw exports in `std/args`, `std/bytes`, `std/io`, `std/dir`,
 `std/path`, `std/stat`, and `std/env` listed in section 1.3.
+
+Internal raw exports in `stdlib/lib/std/dirraw.talma` (`dirOpenRaw` :68,
+`dirNextIntoRaw` :94, `dirCloseRaw` :130, export list :1) and in
+`platform/lib/std/plat/dir.talma` (`dirOpen` :29, `dirNextInto` :46),
+`env.talma` (`envGet` :26, `envGetInto` :40), `io.talma` (`readOnce` :12,
+`writeAll` :36, `openRead` :71, `openCreate` :74, `openAppend` :77), and
+`stat.talma` (`statPath` :37, `lstatPath` :40) are trusted-only internal
+exports under the same rule. Safe workloads do not call these directly; the
+checked public wrappers are their only unmarked callers.
 
 `Buffer`'s `(data ptr)` field at `collections/lib/std/buffer.talma:12` and
 `Array`'s `(data ptr)` field at `collections/lib/std/array.talma:6` are part of
@@ -353,14 +366,17 @@ per row, +0.10% allowance) with the new seed.
 | stage | change | acceptance evidence | fire-on-fault evidence |
 |---|---|---|---|
 | a | compiler accepts `(trusted)` marker, records module trust, and runs the raw-form check with a temporary migration allowance list for existing unmarked modules; no trusted module is marked yet | marker parsing positive fixture; existing compiler source compiles unchanged through the allowance; fixed point and seven engine rows hold | a module outside the allowance with a raw form is rejected; a malformed or duplicated marker is rejected |
-| b | mark the trusted set from section 2.3; add checked pointer-free stdlib/collections APIs from section 2.4 and migrate the five safe workloads off `addrOf`, `ptr`, and raw field constructors; mark raw workloads and raw fixtures trusted; shrink the migration allowance to empty | every trusted module has a first-form `(trusted)`; safe workloads compile with no marker and no raw forms; raw workloads compile with `(trusted)`; fixed point and seven engine rows hold | a safe workload with a re-added raw form fails the compile-fail arm; a raw workload without the marker fails |
-| c | flip the default so unmarked modules reject raw operations | safe workloads compile without a marker; marked raw modules compile; the compile-fail suite from section 2.5 passes; fixed point and seven engine rows hold | compiler mutants that remove or weaken the check are rejected by compile-fail arms |
-| d | freeze `clif_A == clif_B == clif_C == current/frozen.clif` under the fixed-point protocol and seven-row engine gate with the new seed | fixed-point hashes equal the new seed; seven engine rows within allowance; output parity; safe-workload compilation; all gate arms pass | any fixed-point, allowance, parity, or safe-workload failure stops the stage |
+| b | mark the trusted set from section 2.3; add checked pointer-free stdlib/collections APIs from section 2.4 and migrate the five safe workloads off `addrOf`, `ptr`, and raw field constructors; mark raw workloads and raw fixtures trusted; shrink the migration allowance to empty | every trusted module has a first-form `(trusted)`; safe workloads compile with no marker and no raw forms; raw workloads compile with `(trusted)`; `bash benchmarks/workloads/run.sh --check` reports raw and safe outputs byte-equal at all three sizes for all five workloads (and against the parent tree when safe workload sources change); fixed point and seven engine rows hold | a safe workload with a re-added raw form fails the compile-fail arm; a raw workload without the marker fails; a safe workload output mismatch fails parity |
+| c | flip the default so unmarked modules reject raw operations | safe workloads compile without a marker; marked raw modules compile; the compile-fail suite from section 2.5 passes; `bash benchmarks/workloads/run.sh --check` reports raw and safe outputs byte-equal at all three sizes for all five workloads; fixed point and seven engine rows hold | compiler mutants that remove or weaken the check are rejected by compile-fail arms; a safe workload output mismatch fails parity |
+| d | freeze `clif_A == clif_B == clif_C == current/frozen.clif` under the fixed-point protocol and seven-row engine gate with the new seed | fixed-point hashes equal the new seed; seven engine rows within allowance; `bash benchmarks/workloads/run.sh --check` reports raw and safe outputs byte-equal at all three sizes for all five workloads; safe-workload compilation; all gate arms pass | any fixed-point, allowance, parity, or safe-workload failure stops the stage |
 
 Rationale: stage (a) separates syntax and checker landing from source marking;
 stage (b) lets the checked API migration land while raw use is still allowed;
 stage (c) makes the rule default; stage (d) fixes the seed under the recorded
-protocol.
+protocol. Since stage (b) changes safe workload sources, it follows the
+existing workload parity check (`bash benchmarks/workloads/run.sh --check`
+with raw and safe outputs byte-equal at all three sizes), not only
+compilation; stage (c) repeats that parity check after the enforcement flip.
 
 Rollback and STOP condition: if fixed point fails, any engine row exceeds the
 allowed delta without a declared bounded allowance, output parity fails, or a
@@ -400,18 +416,59 @@ marked `pure` that also contains a non-pure atom, fails the row normalizer.
 ### 4.2 Capability witnesses and authorization
 
 Decision: a capability witness is a static compile-time authorization recorded
-in the module summary and the canonical `TypeTable`. It has no runtime value
-and no runtime check. The `(trusted)` module marker grants the module witnesses
-for `raw`, `io`, `alloc`, and `block`. An unmarked module receives no
-capability witness. An operation requiring a capability atom without its
-witness is rejected at elaboration/typecheck, which is the concrete Layer 1
-enforcement for raw operations.
+in the module summary and the canonical `TypeTable`. It has no runtime value,
+no runtime check, and no runtime token. The `(trusted)` module marker grants
+the module witnesses for `raw`, `io`, `alloc`, and `block`.
 
-An entry boundary record specifies the witness set and effect bound for that
-entry. An entry that does not receive the `alloc`, `io`, or `block` witness
-cannot use those atoms or call a callee whose summary contains them.
-Capability witnesses authorize an atom; entry bounds restrict which authorized
-atoms may appear in the entry's transitive effect row.
+An unmarked module receives no capability witness for source operations, so a
+raw pointer type, raw operation, `addrOf`, `extern`, allocator call, or
+io/alloc/block operation in its source is rejected at elaboration/typecheck.
+This is the concrete Layer 1 enforcement for raw operations, io, allocation,
+and blocking.
+
+Unmarked callers and trusted wrappers: an unmarked module may call a
+pointer-free exported wrapper of a trusted module. The wrapper's implementation
+runs under the callee module's witness, so the caller needs no source-operation
+witness for the callee's implementation operations.
+
+The call's effect row is the callee summary, including capability atoms such as
+`raw`, `alloc`, or `io`, and it propagates into the caller summary for pass
+soundness. The call requires a pointer-free public signature; the only
+raw-typed export callable from an unmarked module remains the fixed entry reader
+`argIntoBuffer` in section 2.4.
+
+Entry boundaries: every entry point has an explicit entry-bound record in the
+canonical `TypeTable`, separate from module witnesses. The entry bound checks
+the entry's transitive effect row against the declared bound. Entry witnesses
+and bounds are static compile-time records and require no runtime mechanism,
+so the no-runtime rule in `docs/OWNERSHIP_ROOT_DROP.md` holds.
+
+| entry record | module source-operation witness | entry-bound witness | effect bound |
+|---|---|---|---|
+| ordinary `main` in an unmarked module | none | scoped `raw` for the fixed `argv` argument of `argIntoBuffer` only | `{pure, trap, read, write, alloc, io, raw}`; `block` excluded |
+| audio RT entry (section 5.1) | none if in an unmarked module | none | `{pure, trap, read, write}`; `alloc`, `io`, `block`, `raw` excluded |
+
+Ordinary `main` entry: the `alloc`, `io`, and `raw` atoms are admitted at the
+ordinary-entry bound because checked library wrappers perform allocation, IO,
+and raw memory access on the caller's behalf and `argIntoBuffer` reads the
+entry `argv`. The entry record grants no general `raw` witness, no `block`
+witness, and no source-operation witness to the unmarked module. An unmarked
+safe workload therefore compiles with no marker, calls pointer-free wrappers,
+and cannot contain raw source forms.
+
+`argIntoBuffer` public summary: its summary row is `{raw, read, write}` (plus
+`trap` if a guard path is added). Its exported signature carries the fixed
+entry `argv ptr` parameter and pointer-free `Buffer` parameters. The `raw`
+atom in that summary is an effect label authorized at the ordinary-entry bound
+and by the scoped entry `argv` witness; it does not make raw source forms or
+other raw-typed exports visible to unmarked modules.
+
+An entry whose transitive row contains an atom outside its bound or lacks a
+required witness is rejected. For example, the audio RT entry receives no
+`alloc`, `io`, `block`, or `raw` bound and rejects a transitive row containing
+any of those atoms. Capability witnesses authorize an atom at module
+implementation sites and entry boundaries; entry bounds restrict which atoms
+may appear in an entry's transitive effect row.
 
 Rejected alternative: runtime capability tokens or handler values. Talma has no
 runtime and no handler machinery; runtime tokens would add a runtime mechanism
@@ -421,8 +478,9 @@ Rationale: static witnesses give compile-time authorization with no runtime
 cost or ABI change, and the entry record reuses the same module summary
 machinery.
 
-Falsifier: a module or entry uses `raw`, `io`, `alloc`, or `block` without
-its witness and compiles, or a runtime artifact is required to check a witness.
+Falsifier: a module source operation or entry uses `raw`, `io`, `alloc`, or
+`block` outside its witness and bound and compiles, or a runtime artifact is
+required to check a witness or entry bound.
 
 ### 4.3 Canonical closed row algebra
 
@@ -679,7 +737,7 @@ removal tier and destination.
 | K49 digit conversion (`K49d`, `K49r`) | `current/lib/cmp/emit.talma:4715-5211`; `K49d` `k49dIsVarNamed` :4746, `k49dDivRem10` :4806, `k49dTailOk` :4854, `k49dDigitLoopInfo` :4897, `k49dEmitDigitLoop` :4945; `K49r` `k49rLoadI8Addr` :5006, `k49rTailOk` :5078, `k49rRevLoopInfo` :5175, `k49rEmitRevLoop` :5211 | `digGo` base-10 digit-extraction loop unrolled by 8 lanes and `revRange` in-place byte-swap loop unrolled by 8 lanes; `json_filter` `appNum` shape | changes emitted CLIF codegen only | active recognizers | `waist-remove-k49d` and `waist-remove-k49r`; destination waist digit or reverse loop lowering and the `std/num` numeric contract |
 | K49a fused `appNum` (digit-fuse) | `current/lib/cmp/emit.talma:5232-5690`; `k49aFindDefn` :5249, `k49aCheckDig` :5257, `k49aCheckRev` :5273, `k49aAppNumInfo` :5403, `k49aEmitDigitLoop` :5504, `k49aEmitFusedAppNum` :5632 | `appNum` wrapper over K49 digit and reverse loops; fused emission with callee calls and child frames removed | changes emitted CLIF codegen only | active recognizer | `waist-remove-k49a`; destination waist numeric-format operation or `std/num` |
 | one-pass decimal form (onepass) | `current/lib/cmp/emit.talma:5525-5595`; `k49aEmitBoundBlock` :5537, `k49aEmitFastRoot` :5545, `k49aEmitLenNode` :5557, `k49aEmitBackDigits` :5565, `k49aEmitBackLeaf` :5583 | bounded one-pass backwards decimal form for `0 <= n <= 99999999` inside K49a, with fused two-pass fallback for negatives and 9..19 digits; `json_filter` `appNum` shape | changes emitted CLIF codegen only | active recognizer within K49a | `waist-remove-k49a`; destination waist numeric-format operation |
-| K49n numeric accumulator | `current/lib/cmp/emit.talma:1559-1800`; `k49nMaskedLoadAt` :1603, `k49nRangeCondOk` :1615, `k49nTailOk` :1667, `k49nBodyTarget` :1743, `k49nHelperInfo` :1763, `staticNumAccumSpec` :1788, `staticEmitInlineNumAccum` :1836 | four-parameter tail-recursive decimal digit accumulator helper specialized at value-position calls with literal-zero accumulator and count; range test lowers to `isub 48` and unsigned `ule 9`; `json_filter` `jRec` shape | changes emitted CLIF codegen only | active recognizer | `waist-remove-k49n`; destination general checked call specialization in the waist pass |
+| K49n numeric accumulator | `current/lib/cmp/emit.talma:1559-1878`; `k49nMaskedLoadAt` :1603, `k49nRangeCondOk` :1615, `k49nTailOk` :1667, `k49nBodyTarget` :1743, `k49nHelperInfo` :1763, `staticNumAccumSpec` :1788, `staticEmitInlineNumAccum` :1836 | four-parameter tail-recursive decimal digit accumulator helper specialized at value-position calls with literal-zero accumulator and count; range test lowers to `isub 48` and unsigned `ule 9`; `json_filter` `jRec` shape | changes emitted CLIF codegen only | active recognizer | `waist-remove-k49n`; destination general checked call specialization in the waist pass |
 | word literal guard path (wordlit) | `current/lib/cmp/emit.talma:2031-2177`; `staticLitWord16` :2031, `staticGuardedWidth` :2035, `staticGuardedLoadCstr` :2040, `staticGuardedLitWord` :2046, `staticGuardedMatch` :2052, `staticGuardedWordStep` :2064, `staticGuardedByteStep` :2092, `staticGuardedStep` :2113, `staticGuardedEmitFailEdges` :2162, `staticEmitGuardedExpect` :2177 | length-guarded static literal word and byte compare; fail-oriented guard branch layout for `json_filter` `expect` path | changes emitted CLIF codegen and guard layout | active recognizer; F084 records the layout rule | `waist-remove-k47`; destination K47 bulk-compare contract and waist guard lowering |
 
 ### 8.2 Other interim items
