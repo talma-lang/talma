@@ -1425,26 +1425,37 @@
       (mlPushCopyGo l (iadd i 1) n (listPush acc (listGet l i)) x)))
 
 
-(defn mlEnvAdd ((env i64) (node i64)) i64
+; Register one fresh module-rewrite environment pair cell in the phase-local
+; pair owner registry and return its handle. Each pair allocation is recorded
+; once; copied environment lists hold borrowed pair handles and release never
+; walks copied lists. The pair fields are unowned source slices and are never
+; freed.
+(defn mlEnvAddPair ((reg i64) (p i64) (l i64)) i64
+  (let pair (mlPair p l)
+    (let _ (listPush reg pair)
+      pair)))
+
+
+(defn mlEnvAdd ((env i64) (node i64) (reg i64)) i64
   (if (icmpEq (sTag node) (tagSIdent))
       (if (icmpEq (isUnderscore node) 1)
           env
-          (mlPushCopy env (mlPair (sIdentPtr node) (sIdentLen node))))
+          (mlPushCopy env (mlEnvAddPair reg (sIdentPtr node) (sIdentLen node))))
       env))
 
 
-(defn mlCollectBinderEnv ((env i64) (binders i64) (i i64) (n i64)) i64
+(defn mlCollectBinderEnv ((env i64) (binders i64) (i i64) (n i64) (reg i64)) i64
   (if (icmpEq i n)
       env
       (let b (loadI64 (iadd binders (imul i 8)))
-        (mlCollectBinderEnv (mlEnvAdd env b) binders (iadd i 1) n))))
+        (mlCollectBinderEnv (mlEnvAdd env b reg) binders (iadd i 1) n reg))))
 
 
 ; mlRewriteParamsGo returns a caller-owned raw 2-tuple (acc env) cell; the
 ; top-level caller mlRewriteParams copies both scalar fields and frees the cell
 ; once. Recursive frames return the same cell and do not free it.
 (defn mlRewriteParamsGo ((mod i64) (ctx i64) (params i64) (i i64) (n i64)
-                           (acc i64) (env i64) (tenv i64)) i64
+                           (acc i64) (env i64) (tenv i64) (reg i64)) i64
   (if (icmpEq i n)
       (tuple acc env)
       (let pair (loadI64 (iadd params (imul i 8)))
@@ -1457,23 +1468,24 @@
                     (let acc3 (listPush acc2 nameE)
                       (let acc4 (listPush acc3 type2)
                         (let pair2 (makeSList (sLine pair) (sCol pair) acc4)
-                          (let env2 (mlEnvAdd env nameE)
+                          (let env2 (mlEnvAdd env nameE reg)
                             (mlRewriteParamsGo mod ctx params (iadd i 1) n
-                                               (listPush acc pair2) env2 tenv)))))))))
+                                               (listPush acc pair2) env2 tenv reg)))))))))
             (mlRewriteParamsGo mod ctx params (iadd i 1) n
-                               (listPush acc pair) env tenv)))))
+                               (listPush acc pair) env tenv reg)))))
 
 
 ; mlRewriteParams returns a caller-owned raw 2-tuple (params env) cell; each of
 ; its four callers copies both scalar fields and frees the cell once. The field
 ; values are Surface and environment list handles that remain live under
 ; existing list ownership.
-(defn mlRewriteParams ((mod i64) (ctx i64) (paramsE i64) (env0 i64) (tenv i64)) i64
+(defn mlRewriteParams ((mod i64) (ctx i64) (paramsE i64) (env0 i64) (tenv i64)
+                       (reg i64)) i64
   (if (icmpEq (sTag paramsE) (tagSList))
       ; result is a caller-owned raw 2-tuple from mlRewriteParamsGo: copy both
       ; scalar fields and free the cell once before building the wrapper tuple.
       (let res (mlRewriteParamsGo mod ctx (sListItems paramsE) 0 (sListCount paramsE)
-                    (listNew 4) env0 tenv)
+                    (listNew 4) env0 tenv reg)
         (let acc (getField res 0)
           (let env (getField res 1)
             (let _ (free res)
@@ -1481,25 +1493,27 @@
       (mlDie (sLine paramsE) (sCol paramsE) (addrOf mlErrBadDefn) 0 0)))
 
 
-(defn mlTypeParamEnvList ((nameE i64)) i64
+(defn mlTypeParamEnvList ((nameE i64) (reg i64)) i64
   (if (icmpEq (sTag nameE) (tagSList))
       (let n (sListCount nameE)
         (let items (sListItems nameE)
-          (mlTypeParamEnvGo items 1 n (listNew 4))))
+          (mlTypeParamEnvGo items 1 n (listNew 4) reg)))
       (listNew 4)))
 
 
-(defn mlTypeParamEnvGo ((items i64) (i i64) (n i64) (acc i64)) i64
+(defn mlTypeParamEnvGo ((items i64) (i i64) (n i64) (acc i64) (reg i64)) i64
   (if (icmpEq i n)
       acc
       (let x (loadI64 (iadd items (imul i 8)))
         (if (icmpEq (sTag x) (tagSIdent))
             (mlTypeParamEnvGo items (iadd i 1) n
-                              (listPush acc (mlPair (sIdentPtr x) (sIdentLen x))))
-            (mlTypeParamEnvGo items (iadd i 1) n acc)))))
+                              (listPush acc (mlEnvAddPair reg (sIdentPtr x) (sIdentLen x)))
+                              reg)
+            (mlTypeParamEnvGo items (iadd i 1) n acc reg)))))
 
 
-(defn mlRewriteGenericList ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteGenericList ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)
+                            (reg i64)) i64
   (let n (sListCount s)
     (if (icmpEq n 0)
         s
@@ -1510,56 +1524,58 @@
                              (if (icmpEq (mlListHasPair venv (sIdentPtr head) (sIdentLen head)) 1)
                                  head
                                  (mlResolveGlobal ctx mod head 1)))
-                         (mlRewriteExpr mod ctx head venv tenv))
+                         (mlRewriteExpr mod ctx head venv tenv reg))
             (let acc0 (listNew (iadd n 1))
               (let acc1 (listPush acc0 head2)
-                (let acc (mlRewriteExprTail mod ctx s head2 n acc1 venv tenv)
+                (let acc (mlRewriteExprTail mod ctx s head2 n acc1 venv tenv reg)
                   (makeSList (sLine s) (sCol s) acc)))))))))
 
 
 (defn mlRewriteExprTail ((mod i64) (ctx i64) (s i64) (head2 i64) (n i64)
-                           (acc1 i64) (venv i64) (tenv i64)) i64
+                           (acc1 i64) (venv i64) (tenv i64) (reg i64)) i64
   (let items (sListItems s)
     (let acc0 acc1
-      (mlRewriteExprTailGo mod ctx items 1 n acc0 venv tenv))))
+      (mlRewriteExprTailGo mod ctx items 1 n acc0 venv tenv reg))))
 
 
 (defn mlRewriteExprTailGo ((mod i64) (ctx i64) (items i64) (i i64) (n i64)
-                             (acc i64) (venv i64) (tenv i64)) i64
+                             (acc i64) (venv i64) (tenv i64) (reg i64)) i64
   (if (icmpEq i n)
       acc
       (let child (loadI64 (iadd items (imul i 8)))
-        (let child2 (mlRewriteExpr mod ctx child venv tenv)
+        (let child2 (mlRewriteExpr mod ctx child venv tenv reg)
           (mlRewriteExprTailGo mod ctx items (iadd i 1) n
-                               (listPush acc child2) venv tenv)))))
+                               (listPush acc child2) venv tenv reg)))))
 
 
-(defn mlRewriteIf ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteIf ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)
+                   (reg i64)) i64
   (if (icmpNe (sListCount s) 4)
-      (mlRewriteGenericList mod ctx s venv tenv)
+      (mlRewriteGenericList mod ctx s venv tenv reg)
       (let acc (listNew 4)
         (let h (loadI64 (sListItems s))
           (let a1 (listPush acc h)
-            (let c (mlRewriteExpr mod ctx (formItem s 1) venv tenv)
-              (let t (mlRewriteExpr mod ctx (formItem s 2) venv tenv)
-                (let e (mlRewriteExpr mod ctx (formItem s 3) venv tenv)
+            (let c (mlRewriteExpr mod ctx (formItem s 1) venv tenv reg)
+              (let t (mlRewriteExpr mod ctx (formItem s 2) venv tenv reg)
+                (let e (mlRewriteExpr mod ctx (formItem s 3) venv tenv reg)
                   (let a2 (listPush a1 c)
                     (let a3 (listPush a2 t)
                       (let a4 (listPush a3 e)
                         (makeSList (sLine s) (sCol s) a4))))))))))))
 
 
-(defn mlRewriteLet ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteLet ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)
+                    (reg i64)) i64
   (if (icmpNe (sListCount s) 4)
-      (mlRewriteGenericList mod ctx s venv tenv)
+      (mlRewriteGenericList mod ctx s venv tenv reg)
       (let binder (formItem s 1)
-        (let val2 (mlRewriteExpr mod ctx (formItem s 2) venv tenv)
+        (let val2 (mlRewriteExpr mod ctx (formItem s 2) venv tenv reg)
           (let env2 (if (icmpEq (sTag binder) (tagSIdent))
-                        (mlEnvAdd venv binder)
+                        (mlEnvAdd venv binder reg)
                         (if (icmpEq (sTag binder) (tagSList))
-                            (mlCollectBinderEnv venv (sListItems binder) 0 (sListCount binder))
+                            (mlCollectBinderEnv venv (sListItems binder) 0 (sListCount binder) reg)
                             venv))
-            (let body2 (mlRewriteExpr mod ctx (formItem s 3) env2 tenv)
+            (let body2 (mlRewriteExpr mod ctx (formItem s 3) env2 tenv reg)
               (let acc (listNew 4)
                 (let a1 (listPush acc (loadI64 (sListItems s)))
                   (let a2 (listPush a1 binder)
@@ -1568,18 +1584,19 @@
                         (makeSList (sLine s) (sCol s) a4))))))))))))
 
 
-(defn mlRewriteFn ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteFn ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)
+                   (reg i64)) i64
   (if (icmpNe (sListCount s) 4)
-      (mlRewriteGenericList mod ctx s venv tenv)
+      (mlRewriteGenericList mod ctx s venv tenv reg)
       (let paramsE (formItem s 1)
         ; result is a caller-owned raw 2-tuple from mlRewriteParams: copy both
         ; scalar fields and free the cell once before use.
-        (let res (mlRewriteParams mod ctx paramsE venv tenv)
+        (let res (mlRewriteParams mod ctx paramsE venv tenv reg)
           (let p2 (getField res 0)
             (let env2 (getField res 1)
               (let _ (free res)
                 (let ret2 (mlRewriteTypeExpr mod ctx (formItem s 2) tenv)
-                  (let body2 (mlRewriteExpr mod ctx (formItem s 3) env2 tenv)
+                  (let body2 (mlRewriteExpr mod ctx (formItem s 3) env2 tenv reg)
                     (let acc (listNew 4)
                       (let a1 (listPush acc (loadI64 (sListItems s)))
                         (let a2 (listPush a1 p2)
@@ -1588,22 +1605,23 @@
                               (makeSList (sLine s) (sCol s) a4)))))))))))))))
 
 
-(defn mlRewriteFnRec ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteFnRec ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)
+                      (reg i64)) i64
   (if (icmpNe (sListCount s) 5)
-      (mlRewriteGenericList mod ctx s venv tenv)
+      (mlRewriteGenericList mod ctx s venv tenv reg)
       (let nameE (formItem s 1)
         (if (icmpNe (sTag nameE) (tagSIdent))
-            (mlRewriteGenericList mod ctx s venv tenv)
+            (mlRewriteGenericList mod ctx s venv tenv reg)
             (let paramsE (formItem s 2)
-              (let venv1 (mlEnvAdd venv nameE)
+              (let venv1 (mlEnvAdd venv nameE reg)
                 ; result is a caller-owned raw 2-tuple from mlRewriteParams: copy both
                 ; scalar fields and free the cell once before use.
-                (let res (mlRewriteParams mod ctx paramsE venv1 tenv)
+                (let res (mlRewriteParams mod ctx paramsE venv1 tenv reg)
                   (let p2 (getField res 0)
                     (let env2 (getField res 1)
                       (let _ (free res)
                         (let ret2 (mlRewriteTypeExpr mod ctx (formItem s 3) tenv)
-                          (let body2 (mlRewriteExpr mod ctx (formItem s 4) env2 tenv)
+                          (let body2 (mlRewriteExpr mod ctx (formItem s 4) env2 tenv reg)
                             (let acc (listNew 5)
                               (let a1 (listPush acc (loadI64 (sListItems s)))
                                 (let a2 (listPush a1 nameE)
@@ -1613,46 +1631,49 @@
                                         (makeSList (sLine s) (sCol s) a5)))))))))))))))))))
 
 
-(defn mlRewriteCases ((mod i64) (ctx i64) (casesE i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteCases ((mod i64) (ctx i64) (casesE i64) (venv i64) (tenv i64)
+                      (reg i64)) i64
   (if (icmpEq (sTag casesE) (tagSList))
       (let acc (mlRewriteCasesGo mod ctx (sListItems casesE) 0
-                 (sListCount casesE) (listNew 4) venv tenv)
+                 (sListCount casesE) (listNew 4) venv tenv reg)
         (makeSList (sLine casesE) (sCol casesE) acc))
       casesE))
 
 
 (defn mlRewriteCasesGo ((mod i64) (ctx i64) (items i64) (i i64) (n i64)
-                          (acc i64) (venv i64) (tenv i64)) i64
+                          (acc i64) (venv i64) (tenv i64) (reg i64)) i64
   (if (icmpEq i n)
       acc
       (let c (loadI64 (iadd items (imul i 8)))
         (if (iand (icmpEq (sTag c) (tagSList)) (icmpEq (sListCount c) 2))
-            (let body2 (mlRewriteExpr mod ctx (formItem c 1) venv tenv)
+            (let body2 (mlRewriteExpr mod ctx (formItem c 1) venv tenv reg)
               (let a2 (listNew 2)
                 (let a3 (listPush a2 (formItem c 0))
                   (let a4 (listPush a3 body2)
                     (mlRewriteCasesGo mod ctx items (iadd i 1) n
                       (listPush acc (makeSList (sLine c) (sCol c) a4))
-                      venv tenv)))))
+                      venv tenv reg)))))
             (mlRewriteCasesGo mod ctx items (iadd i 1) n
-              (listPush acc c) venv tenv)))))
+              (listPush acc c) venv tenv reg)))))
 
 
-(defn mlRewriteSwitch ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteSwitch ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)
+                       (reg i64)) i64
   (if (icmpNe (sListCount s) 4)
-      (mlRewriteGenericList mod ctx s venv tenv)
+      (mlRewriteGenericList mod ctx s venv tenv reg)
       (let acc (listNew 4)
         (let a1 (listPush acc (loadI64 (sListItems s)))
-          (let scr2 (mlRewriteExpr mod ctx (formItem s 1) venv tenv)
-            (let cases2 (mlRewriteCases mod ctx (formItem s 2) venv tenv)
-              (let def2 (mlRewriteExpr mod ctx (formItem s 3) venv tenv)
+          (let scr2 (mlRewriteExpr mod ctx (formItem s 1) venv tenv reg)
+            (let cases2 (mlRewriteCases mod ctx (formItem s 2) venv tenv reg)
+              (let def2 (mlRewriteExpr mod ctx (formItem s 3) venv tenv reg)
                 (let a2 (listPush a1 scr2)
                   (let a3 (listPush a2 cases2)
                     (let a4 (listPush a3 def2)
                       (makeSList (sLine s) (sCol s) a4)))))))))))
 
 
-(defn mlRewritePatternBinders ((mod i64) (ctx i64) (pat i64) (venv i64)) i64
+(defn mlRewritePatternBinders ((mod i64) (ctx i64) (pat i64) (venv i64)
+                               (reg i64)) i64
   (let vn (loadI64 (sListItems pat))
     (if (icmpEq (sTag vn) (tagSIdent))
         (let e (mlNsFindValue mod (sIdentPtr vn) (sIdentLen vn))
@@ -1661,12 +1682,12 @@
               (let startB (iadd 1 tpc)
                 (if (icmpGt startB cnt)
                     venv
-                    (mlCollectBinderEnv venv (sListItems pat) startB cnt))))))
+                    (mlCollectBinderEnv venv (sListItems pat) startB cnt reg))))))
         venv)))
 
 
 (defn mlRewritePattern ((mod i64) (ctx i64) (pat i64) (tenv i64)
-                          (venv i64)) i64
+                          (venv i64) (reg i64)) i64
   (if (icmpEq (sTag pat) (tagSList))
       (let n (sListCount pat)
         (if (icmpEq n 0)
@@ -1674,9 +1695,9 @@
             (let vn (loadI64 (sListItems pat))
               (if (icmpNe (sTag vn) (tagSIdent))
                   (let acc (listNew (iadd n 1))
-                    (let a1 (listPush acc (mlRewriteExpr mod ctx vn venv tenv))
+                    (let a1 (listPush acc (mlRewriteExpr mod ctx vn venv tenv reg))
                       (makeSList (sLine pat) (sCol pat)
-                        (mlRewriteExprTailGo mod ctx (sListItems pat) 1 n a1 venv tenv))))
+                        (mlRewriteExprTailGo mod ctx (sListItems pat) 1 n a1 venv tenv reg))))
                   (let vn2 (mlResolveGlobal ctx mod vn 0)
                     (let e (mlNsFindValue mod (sIdentPtr vn) (sIdentLen vn))
                       (let tpc (if (icmpEq e 0) 0 (loadI64 (iadd e 64)))
@@ -1710,21 +1731,22 @@
         (listPush acc (loadI64 (iadd items (imul i 8)))))))
 
 
-(defn mlRewriteMatchArm ((mod i64) (ctx i64) (arm i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteMatchArm ((mod i64) (ctx i64) (arm i64) (venv i64) (tenv i64)
+                         (reg i64)) i64
   (if (ior (icmpNe (sTag arm) (tagSList)) (icmpNe (sListCount arm) 2))
-      (mlRewriteGenericList mod ctx arm venv tenv)
+      (mlRewriteGenericList mod ctx arm venv tenv reg)
       (let pat (formItem arm 0)
         (if (icmpEq (isUnderscore pat) 1)
-            (let body2 (mlRewriteExpr mod ctx (formItem arm 1) venv tenv)
+            (let body2 (mlRewriteExpr mod ctx (formItem arm 1) venv tenv reg)
               (let acc (listNew 2)
                 (let a1 (listPush acc pat)
                   (let a2 (listPush a1 body2)
                     (makeSList (sLine arm) (sCol arm) a2)))))
             (let venv2 (if (icmpEq (sTag pat) (tagSList))
-                           (mlRewritePatternBinders mod ctx pat venv)
+                           (mlRewritePatternBinders mod ctx pat venv reg)
                            venv)
-              (let pat2 (mlRewritePattern mod ctx pat tenv venv)
-                (let body2 (mlRewriteExpr mod ctx (formItem arm 1) venv2 tenv)
+              (let pat2 (mlRewritePattern mod ctx pat tenv venv reg)
+                (let body2 (mlRewriteExpr mod ctx (formItem arm 1) venv2 tenv reg)
                   (let acc (listNew 2)
                     (let a1 (listPush acc pat2)
                       (let a2 (listPush a1 body2)
@@ -1732,23 +1754,24 @@
 
 
 (defn mlRewriteMatchArms ((mod i64) (ctx i64) (items i64) (i i64) (n i64)
-                            (acc i64) (venv i64) (tenv i64)) i64
+                            (acc i64) (venv i64) (tenv i64) (reg i64)) i64
   (if (icmpEq i n)
       acc
       (let arm (loadI64 (iadd items (imul i 8)))
         (mlRewriteMatchArms mod ctx items (iadd i 1) n
-          (listPush acc (mlRewriteMatchArm mod ctx arm venv tenv)) venv tenv))))
+          (listPush acc (mlRewriteMatchArm mod ctx arm venv tenv reg)) venv tenv reg))))
 
 
-(defn mlRewriteMatch ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteMatch ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)
+                      (reg i64)) i64
   (if (icmpLt (sListCount s) 3)
-      (mlRewriteGenericList mod ctx s venv tenv)
+      (mlRewriteGenericList mod ctx s venv tenv reg)
       (let acc (listNew 4)
         (let a1 (listPush acc (loadI64 (sListItems s)))
-          (let scr2 (mlRewriteExpr mod ctx (formItem s 1) venv tenv)
+          (let scr2 (mlRewriteExpr mod ctx (formItem s 1) venv tenv reg)
             (let a2 (listPush a1 scr2)
               (let arms2 (mlRewriteMatchArms mod ctx (sListItems s) 2
-                            (sListCount s) (listNew 4) venv tenv)
+                            (sListCount s) (listNew 4) venv tenv reg)
                 (makeSList (sLine s) (sCol s)
                   (mlAppendArms a2 arms2 0 (listLen arms2))))))))))
 
@@ -1759,30 +1782,33 @@
       (mlAppendArms (listPush acc (listGet arms i)) arms (iadd i 1) n)))
 
 
-(defn mlRewriteAddrOf ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteAddrOf ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)
+                       (reg i64)) i64
   (if (icmpLt (sListCount s) 2)
-      (mlRewriteGenericList mod ctx s venv tenv)
+      (mlRewriteGenericList mod ctx s venv tenv reg)
       (let nameE (formItem s 1)
         (let name2 (if (icmpEq (sTag nameE) (tagSIdent))
                        (mlResolveGlobal ctx mod nameE 0)
-                       (mlRewriteExpr mod ctx nameE venv tenv))
+                       (mlRewriteExpr mod ctx nameE venv tenv reg))
           (let acc (listNew (sListCount s))
             (let a1 (listPush acc (loadI64 (sListItems s)))
               (let a2 (listPush a1 name2)
                 (let acc2 (mlRewriteExprTailGo mod ctx (sListItems s) 2
-                             (sListCount s) a2 venv tenv)
+                             (sListCount s) a2 venv tenv reg)
                   (makeSList (sLine s) (sCol s) acc2)))))))))
 
 
-(defn mlRewriteSimpleForm ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteSimpleForm ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)
+                           (reg i64)) i64
   (let acc (listNew (sListCount s))
     (let a1 (listPush acc (loadI64 (sListItems s)))
       (makeSList (sLine s) (sCol s)
         (mlRewriteExprTailGo mod ctx (sListItems s) 1 (sListCount s)
-                             a1 venv tenv)))))
+                             a1 venv tenv reg)))))
 
 
-(defn mlRewriteExpr ((mod i64) (ctx i64) (node i64) (venv i64) (tenv i64)) i64
+(defn mlRewriteExpr ((mod i64) (ctx i64) (node i64) (venv i64) (tenv i64)
+                     (reg i64)) i64
   (let tg (sTag node)
     (if (icmpEq tg (tagSInt))
         node
@@ -1800,26 +1826,26 @@
                               node
                               (let head (loadI64 (sListItems node))
                                 (if (icmpNe (sTag head) (tagSIdent))
-                                    (mlRewriteGenericList mod ctx node venv tenv)
+                                    (mlRewriteGenericList mod ctx node venv tenv reg)
                                     (if (icmpEq (sidentEqCstr head (addrOf kwIf)) 1)
-                                        (mlRewriteIf mod ctx node venv tenv)
+                                        (mlRewriteIf mod ctx node venv tenv reg)
                                         (if (icmpEq (sidentEqCstr head (addrOf kwLet)) 1)
-                                            (mlRewriteLet mod ctx node venv tenv)
+                                            (mlRewriteLet mod ctx node venv tenv reg)
                                             (if (icmpEq (sidentEqCstr head (addrOf kwFn)) 1)
-                                                (mlRewriteFn mod ctx node venv tenv)
+                                                (mlRewriteFn mod ctx node venv tenv reg)
                                                 (if (icmpEq (sidentEqCstr head (addrOf kwFnRec)) 1)
-                                                    (mlRewriteFnRec mod ctx node venv tenv)
+                                                    (mlRewriteFnRec mod ctx node venv tenv reg)
                                                     (if (icmpEq (sidentEqCstr head (addrOf kwSwitch)) 1)
-                                                        (mlRewriteSwitch mod ctx node venv tenv)
+                                                        (mlRewriteSwitch mod ctx node venv tenv reg)
                                                         (if (icmpEq (sidentEqCstr head (addrOf kwMatch)) 1)
-                                                            (mlRewriteMatch mod ctx node venv tenv)
+                                                            (mlRewriteMatch mod ctx node venv tenv reg)
                                                             (if (icmpEq (sidentEqCstr head (addrOf kwAddrof)) 1)
-                                                                (mlRewriteAddrOf mod ctx node venv tenv)
+                                                                (mlRewriteAddrOf mod ctx node venv tenv reg)
                                                                 (if (icmpEq (sidentEqCstr head (addrOf kwTuple)) 1)
-                                                                    (mlRewriteSimpleForm mod ctx node venv tenv)
+                                                                    (mlRewriteSimpleForm mod ctx node venv tenv reg)
                                                                     (if (icmpEq (sidentEqCstr head (addrOf kwGetfield)) 1)
-                                                                        (mlRewriteSimpleForm mod ctx node venv tenv)
-                                                                        (mlRewriteGenericList mod ctx node venv tenv))))))))))))))
+                                                                        (mlRewriteSimpleForm mod ctx node venv tenv reg)
+                                                                        (mlRewriteGenericList mod ctx node venv tenv reg))))))))))))))
                         node)))))))
 
 
@@ -1854,25 +1880,25 @@
         (makeSList (sLine node) (sCol node) acc2)))))
 
 
-(defn mlRewriteDefnForm ((mod i64) (ctx i64) (form i64)) i64
+(defn mlRewriteDefnForm ((mod i64) (ctx i64) (form i64) (reg i64)) i64
   ; result is a caller-owned raw 4-tuple discarded after validation; free the
   ; cell once before the rewrite path.
   (let name (mlDefnName form)
     (let _ (free name)
       (let nameE (formItem form 1)
-      (let tenv (mlTypeParamEnvList nameE)
+      (let tenv (mlTypeParamEnvList nameE reg)
         (let name2 (if (icmpEq (sTag nameE) (tagSIdent))
                        (mlTargetIdentFor mod nameE)
                        (let head (loadI64 (sListItems nameE))
                          (mlReplaceListHead nameE (mlTargetIdentFor mod head))))
           ; result is a caller-owned raw 2-tuple from mlRewriteParams: copy both
           ; scalar fields and free the cell once before use.
-          (let res (mlRewriteParams mod ctx (formItem form 2) tenv tenv)
+          (let res (mlRewriteParams mod ctx (formItem form 2) tenv tenv reg)
             (let params2 (getField res 0)
               (let env2 (getField res 1)
                 (let _ (free res)
                   (let ret2 (mlRewriteTypeExpr mod ctx (formItem form 3) tenv)
-                    (let body2 (mlRewriteExpr mod ctx (formItem form 4) env2 tenv)
+                    (let body2 (mlRewriteExpr mod ctx (formItem form 4) env2 tenv reg)
                       (let acc (listNew 5)
                         (let a1 (listPush acc (loadI64 (sListItems form)))
                           (let a2 (listPush a1 name2)
@@ -1925,13 +1951,13 @@
           (mlRewriteDataVariants mod ctx form (iadd i 1) n (listPush acc v2) tenv)))))
 
 
-(defn mlRewriteDataForm ((mod i64) (ctx i64) (form i64)) i64
+(defn mlRewriteDataForm ((mod i64) (ctx i64) (form i64) (reg i64)) i64
   ; result is a caller-owned raw 5-tuple discarded after validation; free the
   ; cell once before the rewrite path.
   (let name (mlDataTypeName form)
     (let _ (free name)
       (let nameE (formItem form 1)
-      (let tenv (mlTypeParamEnvList nameE)
+      (let tenv (mlTypeParamEnvList nameE reg)
         (let name2 (if (icmpEq (sTag nameE) (tagSIdent))
                        (mlTargetIdentForKind mod nameE 1)
                        (let head (loadI64 (sListItems nameE))
@@ -1960,7 +1986,7 @@
 
 ; --- Extern rewriting, signature comparison, and dedup ---
 
-(defn mlRewriteExternForm ((mod i64) (ctx i64) (form i64)) i64
+(defn mlRewriteExternForm ((mod i64) (ctx i64) (form i64) (reg i64)) i64
   ; caller-owns-return: en is a fresh raw 2-tuple from mlExternNameOf discarded
   ; after validation; free the cell once immediately before the rewrite path.
   (let en (mlExternNameOf form)
@@ -1969,7 +1995,7 @@
         (let paramsE (formItem form 2)
           ; result is a caller-owned raw 2-tuple from mlRewriteParams: copy both
           ; scalar fields and free the cell once before use.
-          (let res (mlRewriteParams mod ctx paramsE (listNew 4) (listNew 4))
+          (let res (mlRewriteParams mod ctx paramsE (listNew 4) (listNew 4) reg)
             (let params2 (getField res 0)
               (let env2 (getField res 1)
                 (let _ (free res)
@@ -2082,39 +2108,41 @@
                            (addrOf mlErrExternConflict) np nl)))))))))
 
 
-(defn mlCollectExternsModule ((ctx i64) (mod i64) (forms i64) (i i64) (n i64)) i64
+(defn mlCollectExternsModule ((ctx i64) (mod i64) (forms i64) (i i64) (n i64)
+                             (reg i64)) i64
   (if (icmpEq i n)
       0
       (let form (listGet forms i)
         (if (icmpEq (isFormNamed form (addrOf kwExtern)) 1)
-            (let form2 (mlRewriteExternForm mod ctx form)
+            (let form2 (mlRewriteExternForm mod ctx form reg)
               (let _ (mlMergeExternForm ctx mod form2)
-                (mlCollectExternsModule ctx mod forms (iadd i 1) n)))
-            (mlCollectExternsModule ctx mod forms (iadd i 1) n)))))
+                (mlCollectExternsModule ctx mod forms (iadd i 1) n reg)))
+            (mlCollectExternsModule ctx mod forms (iadd i 1) n reg)))))
 
 
-(defn mlCollectExternsAll ((ctx i64)) i64
+(defn mlCollectExternsAll ((ctx i64) (reg i64)) i64
   (let order (loadI64 (iadd ctx 16))
-    (mlCollectExternsAllGo ctx order 0 (listLen order))))
+    (mlCollectExternsAllGo ctx order 0 (listLen order) reg)))
 
 
-(defn mlCollectExternsAllGo ((ctx i64) (order i64) (i i64) (n i64)) i64
+(defn mlCollectExternsAllGo ((ctx i64) (order i64) (i i64) (n i64)
+                            (reg i64)) i64
   (if (icmpEq i n)
       0
       (let mod (listGet order i)
         (let _ (mlDiagSetMod mod)
           (let forms (loadI64 (iadd mod 32))
-            (let _ (mlCollectExternsModule ctx mod forms 0 (listLen forms))
-              (mlCollectExternsAllGo ctx order (iadd i 1) n)))))))
+            (let _ (mlCollectExternsModule ctx mod forms 0 (listLen forms) reg)
+              (mlCollectExternsAllGo ctx order (iadd i 1) n reg)))))))
 
 
 ; --- Top-level dispatch and final merge ---
 
-(defn mlRewriteTopForm ((mod i64) (ctx i64) (form i64)) i64
+(defn mlRewriteTopForm ((mod i64) (ctx i64) (form i64) (reg i64)) i64
   (if (icmpEq (isFormNamed form (addrOf kwDefn)) 1)
-      (mlRewriteDefnForm mod ctx form)
+      (mlRewriteDefnForm mod ctx form reg)
       (if (icmpEq (isFormNamed form (addrOf kwData)) 1)
-          (mlRewriteDataForm mod ctx form)
+          (mlRewriteDataForm mod ctx form reg)
           (if (icmpEq (isFormNamed form (addrOf kwBytes)) 1)
               (mlRewriteBytesForm mod ctx form)
               (if (icmpEq (isFormNamed form (addrOf mlKwUse)) 1)
@@ -2127,29 +2155,37 @@
 
 
 (defn mlRewriteModuleForms ((mod i64) (ctx i64) (forms i64) (i i64) (n i64)
-                              (out i64)) i64
+                              (out i64) (reg i64)) i64
   (if (icmpEq i n)
       out
       (let form (listGet forms i)
-        (let form2 (mlRewriteTopForm mod ctx form)
+        (let form2 (mlRewriteTopForm mod ctx form reg)
           (let out2 (if (icmpEq form2 0) out (listPush out form2))
-            (mlRewriteModuleForms mod ctx forms (iadd i 1) n out2))))))
+            (mlRewriteModuleForms mod ctx forms (iadd i 1) n out2 reg))))))
 
 
-(defn mlRewriteAllModules ((ctx i64)) i64
+; The module-rewrite pair owner registry is created in mlLoadProgram before
+; mlCollectExternsAll and threaded through extern rewriting and module
+; rewriting. mlRewriteAllModules does not own or free it; mlLoadProgram
+; releases the recorded pair cells once after mlRewriteAllModules returns and
+; before mlValidateRootMain/mlLoadProgram return, after the last value/type
+; environment lookup. Copied env lists hold borrowed pair handles and are
+; never walked at release; env list state/backing remains stage 7 debt.
+(defn mlRewriteAllModules ((ctx i64) (reg i64)) i64
   (let order (loadI64 (iadd ctx 16))
     (let out0 (loadI64 (iadd ctx 64))
-      (mlRewriteAllModulesGo ctx order 0 (listLen order) out0))))
+      (mlRewriteAllModulesGo ctx order 0 (listLen order) out0 reg))))
 
 
-(defn mlRewriteAllModulesGo ((ctx i64) (order i64) (i i64) (n i64) (out i64)) i64
+(defn mlRewriteAllModulesGo ((ctx i64) (order i64) (i i64) (n i64) (out i64)
+                            (reg i64)) i64
   (if (icmpEq i n)
       out
       (let mod (listGet order i)
         (let _ (mlDiagSetMod mod)
           (let forms (loadI64 (iadd mod 32))
-            (let out2 (mlRewriteModuleForms mod ctx forms 0 (listLen forms) out)
-              (mlRewriteAllModulesGo ctx order (iadd i 1) n out2)))))))
+            (let out2 (mlRewriteModuleForms mod ctx forms 0 (listLen forms) out reg)
+              (mlRewriteAllModulesGo ctx order (iadd i 1) n out2 reg)))))))
 
 
 ; --- Root main signature contract (m2) ---
@@ -2320,6 +2356,27 @@
           (let _ (free lst)
             0))))))
 
+; Release the module-rewrite environment pair owner registry: free each
+; recorded fresh pair cell once by index without reading either pair field
+; and without walking any copied environment list, then free the registry
+; list final backing block and state cell. Pair fields are unowned source
+; slices and are never freed; environment list state/backing belongs to
+; stage 7 and is not freed here.
+(defn mlFreeEnvPairsGo ((lst i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet lst i)
+        (let _ (free e)
+          (mlFreeEnvPairsGo lst (iadd i 1) n)))))
+
+(defn mlFreeEnvPairsList ((lst i64)) i64
+  (let n (listLen lst)
+    (let _ (mlFreeEnvPairsGo lst 0 n)
+      (let data (listData lst)
+        (let _ (free data)
+          (let _ (free lst)
+            0))))))
+
 ; Free each module's localAll pair cells and list state/backing, then its
 ; namespace and exportMap entry records, then the namespace sorted index
 ; state cell and final backing block, then the module record itself.
@@ -2431,17 +2488,26 @@
                          (loadI64 (iadd ctx 24)) (loadI64 (iadd ctx 32))
                          0 (listNew 4) 1)
                 (let _ (mlBuildMappings ctx)
-                  (let _ (mlCollectExternsAll ctx)
-                    (let forms2 (mlRewriteAllModules ctx)
-                      (let _ (mlValidateRootMain forms2 0 (listLen forms2))
-                        (let _ (mlDiagSet 0 0)
-                          (let tp (loadI64 (iadd ctx 80))
-                            (let tl (loadI64 (iadd ctx 88))
-                              (let srcs (loadI64 (iadd ctx 96))
-                                ; Release the stored loader record tuple cells after
-                                ; their last reads and after the returned fields are
-                                ; captured; return the captured tuple unchanged.
-                                (let _ (mlReleaseStoredRecords ctx)
-                                  (let _ (mlReleaseAllocRecords ctx)
-                                    (tuple forms2 tp tl srcs))))))))))))))))))
+                  ; Phase-local module-rewrite pair owner registry: records each
+                  ; fresh environment pair allocation once through mlEnvAddPair
+                  ; while extern and module rewriting run. It is released once
+                  ; after the last environment lookup (mlRewriteAllModules) and
+                  ; before mlValidateRootMain/mlLoadProgram return; copied env
+                  ; lists are never walked and their list state/backing stays
+                  ; owned by stage 7.
+                  (let reg (listNew 16)
+                    (let _ (mlCollectExternsAll ctx reg)
+                      (let forms2 (mlRewriteAllModules ctx reg)
+                        (let _ (mlFreeEnvPairsList reg)
+                          (let _ (mlValidateRootMain forms2 0 (listLen forms2))
+                            (let _ (mlDiagSet 0 0)
+                              (let tp (loadI64 (iadd ctx 80))
+                                (let tl (loadI64 (iadd ctx 88))
+                                  (let srcs (loadI64 (iadd ctx 96))
+                                    ; Release the stored loader record tuple cells after
+                                    ; their last reads and after the returned fields are
+                                    ; captured; return the captured tuple unchanged.
+                                    (let _ (mlReleaseStoredRecords ctx)
+                                      (let _ (mlReleaseAllocRecords ctx)
+                                        (tuple forms2 tp tl srcs))))))))))))))))))))
 
